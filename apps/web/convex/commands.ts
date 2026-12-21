@@ -19,7 +19,7 @@ export const submit = mutation({
       .withIndex('by_session', (q) => q.eq('sessionId', sessionId).eq('worldId', worldId))
       .unique();
     if (!player) throw new ConvexError('Join the world first');
-    if (cmd.type === 'build' && ![0, 1, 2, 3].includes(cmd.rot)) throw new ConvexError('rot must be 0–3');
+    if ((cmd.type === 'build' || cmd.type === 'move') && ![0, 1, 2, 3].includes(cmd.rot)) throw new ConvexError('rot must be 0–3');
     if (cmd.type === 'rebuild') {
       if (cmd.items.length > MAX_REBUILD) throw new ConvexError(`at most ${MAX_REBUILD} items`);
       if (cmd.items.some((i) => i.kind === 'building' && ![0, 1, 2, 3].includes(i.rot))) throw new ConvexError('rot must be 0–3');

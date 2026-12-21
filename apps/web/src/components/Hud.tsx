@@ -153,7 +153,7 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
       )}
 
       <div className="help muted">
-        Right-drag to pan · scroll to zoom · R rotates{game.canChangeSpeed ? ' · Space pauses' : ''}
+        Right-drag to pan · scroll to zoom · drag your buildings to move them · R rotates{game.canChangeSpeed ? ' · Space pauses' : ''}
       </div>
       {hover && w.entities[hover.id]?.kind === 'node' && <NodeTip w={w} e={w.entities[hover.id]!} x={hover.x} y={hover.y} />}
       {pedia && <Burrowpedia game={game} onClose={() => setPedia(false)} />}

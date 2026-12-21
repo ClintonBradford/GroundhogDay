@@ -26,6 +26,8 @@ export type Command =
   | { type: 'path'; player: number; x: number; y: number; /** Path id, or null to remove. */ path: string | null }
   | { type: 'demolish'; player: number; id: number }
   | { type: 'setRecipe'; player: number; id: number; recipe: string | null }
+  /** Move (and/or rotate) one of the player's buildings, for free. Paths cannot be moved. */
+  | { type: 'move'; player: number; id: number; x: number; y: number; rot: Dir }
   /** Remove every home, workshop, maypole and path the player owns, refunding them all: a clean slate. */
   | { type: 'clear'; player: number }
   /** Build a list of things again, in order (undoing a demolition). Items that no longer fit are skipped. */
@@ -57,7 +59,8 @@ export type RejectReason =
   | 'recipe_too_large'
   | 'world_complete'
   | 'territory_in_use'
-  | 'nothing_to_do';
+  | 'nothing_to_do'
+  | 'cannot_move';
 
 /** Most items one rebuild command may carry. */
 export const MAX_REBUILD = 5000;
@@ -161,6 +164,54 @@ function apply(w: World, cmd: Command): CommandResult {
       // A hole built during the day puts its groundhogs out at once (RULES §2).
       if (def.kind === 'home' && isDaytime(w)) spawnWalkers(w, e);
       if (def.kind === 'tower') claim(w, p.id, cmd.x, cmd.y, def.radius);
+      return { ok: true };
+    }
+
+    case 'move': {
+      const e = w.entities[cmd.id];
+      if (!e) return { ok: false, reason: 'not_found' };
+      if (e.owner !== p.id) return { ok: false, reason: 'not_yours' };
+      if (e.kind !== 'home' && e.kind !== 'workshop' && e.kind !== 'tower') return { ok: false, reason: 'cannot_move' };
+      const def = c.buildings.get(e.def)!;
+      const fp = footprint(def, cmd.rot);
+      if (fp.w > w.width || fp.h > w.height) return { ok: false, reason: 'out_of_bounds' };
+      const nx = ((cmd.x % w.width) + w.width) % w.width;
+      const ny = ((cmd.y % w.height) + w.height) % w.height;
+      if (nx === e.x && ny === e.y && cmd.rot === e.rot) return { ok: false, reason: 'no_change' };
+      const old = { x: e.x, y: e.y, rot: e.rot, w: e.w, h: e.h, roles: e.roles, owner: w.owner.slice() };
+      const occupy = (id: number) => {
+        for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = id;
+      };
+      const restore = (reason: RejectReason): CommandResult => {
+        occupy(NONE);
+        Object.assign(e, { x: old.x, y: old.y, rot: old.rot, w: old.w, h: old.h, roles: old.roles });
+        occupy(e.id);
+        w.owner.set(old.owner);
+        return { ok: false, reason };
+      };
+      // Lift it off the map, then check the new spot as if building there.
+      occupy(NONE);
+      if (!ownsArea(w, p.id, cmd.x, cmd.y, fp.w, fp.h)) return restore('not_your_territory');
+      if (!areaFree(w, cmd.x, cmd.y, fp.w, fp.h)) return restore('occupied');
+      Object.assign(e, { x: nx, y: ny, rot: cmd.rot, w: fp.w, h: fp.h, roles: fp.cells });
+      occupy(e.id);
+      if (e.kind === 'tower') {
+        // Its melted ground moves with it; refused if that would strand the player's roads or buildings.
+        recomputeTerritory(w);
+        if (strandedBy(w, p.id, old.owner)) return restore('territory_in_use');
+      }
+      if (e.kind === 'workshop') {
+        // A moved workshop keeps its recipe but starts empty.
+        e.slots.fill(NONE);
+        e.slotBy.fill(0);
+        e.output = NONE;
+        e.outputBy = 0;
+      }
+      if (e.kind === 'home') {
+        // Its groundhogs start again from the new spot, as for a hole built mid-day.
+        w.walkers = w.walkers.filter((k) => k.home !== e.id);
+        if (isDaytime(w)) spawnWalkers(w, e);
+      }
       return { ok: true };
     }
 

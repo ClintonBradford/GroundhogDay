@@ -16,6 +16,11 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
   const [rot, setRot] = useState<Dir>(1);
   const [selected, setSelected] = useState<number | null>(null);
   const [history, setHistory] = useState<DemolishHistory | null>(null);
+  // The key handler reads these without re-registering.
+  const selectedRef = useRef<number | null>(null);
+  const toolRef = useRef<Tool>({ kind: 'inspect' });
+  selectedRef.current = selected;
+  toolRef.current = tool;
   const [hover, setHover] = useState<{ id: number; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -70,7 +75,18 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
       }
       const t = TOOLS.find((t) => t.key === e.key);
       if (t) setTool(t.tool);
-      else if (e.key === 'r' || e.key === 'R') setRot((r) => ((r + (e.shiftKey ? 3 : 1)) & 3) as Dir);
+      else if (e.key === 'r' || e.key === 'R') {
+        const delta = e.shiftKey ? 3 : 1;
+        // Turning a building that is being dragged, then the selected building, then the build tool's facing.
+        if (renderer.current?.rotateMove(delta)) return;
+        const sel = selectedRef.current;
+        const ent = sel !== null && game ? game.world.entities[sel] : undefined;
+        if (game && ent && ent.owner === game.player && (ent.kind === 'home' || ent.kind === 'workshop' || ent.kind === 'tower') && toolRef.current.kind === 'inspect') {
+          game.submit({ type: 'move', player: game.player, id: ent.id, x: ent.x, y: ent.y, rot: ((ent.rot + delta) & 3) as Dir });
+          return;
+        }
+        setRot((r) => ((r + delta) & 3) as Dir);
+      }
       else if (e.key === 'Escape') setTool({ kind: 'inspect' });
       else if (e.key === ' ' && game?.canChangeSpeed) {
         e.preventDefault();

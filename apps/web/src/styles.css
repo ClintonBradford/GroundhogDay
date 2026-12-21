@@ -109,6 +109,7 @@ button {
   flex-wrap: wrap;
   justify-content: center;
   max-width: calc(100% - 20px);
+  flex-wrap: nowrap;
 }
 
 kbd {
@@ -186,8 +187,11 @@ kbd {
 
 .help {
   position: fixed;
-  bottom: 70px;
-  left: 10px;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.8rem;
 }
 
 .modal {
@@ -304,8 +308,8 @@ kbd {
   display: grid;
   justify-items: center;
   gap: 1px;
-  min-width: 78px;
-  padding: 4px 6px;
+  min-width: 64px;
+  padding: 3px 4px;
   text-align: center;
   font-size: 0.85rem;
 }

@@ -134,6 +134,30 @@ const demolish = {
 };
 const demolishOk = demolish.dragRemoved3 && demolish.undoRestored && demolish.clearedAll && demolish.clearUndone;
 
+// Move the hole: click it and press R to turn it, then drag it one tile south, pressing R mid-drag.
+const hole = () => page.evaluate(() => {
+  const e = window.__game.world.entities.find((e) => e && e.kind === 'home');
+  return e && [e.x, e.y, e.rot];
+});
+const h0 = await hole();
+await click(21, 24);
+await page.keyboard.press('r');
+await settle();
+const h1 = await hole();
+p = at(21, 24);
+await page.mouse.move(p.x, p.y);
+await page.mouse.down();
+p = at(20, 25);
+await page.mouse.move(p.x, p.y, { steps: 5 });
+await page.keyboard.press('Shift+R');
+await page.waitForTimeout(200);
+await page.screenshot({ path: `${out}/4d-moving.png` });
+await page.mouse.up();
+await settle();
+const h2 = await hole();
+const move = { h0, h1, h2 };
+const moveOk = JSON.stringify(h0) === '[21,24,1]' && JSON.stringify(h1) === '[21,24,2]' && JSON.stringify(h2) === '[20,25,1]';
+
 // Inspect the burrow and open the Burrowpedia.
 await click(24, 24);
 await page.waitForTimeout(300);
@@ -141,6 +165,6 @@ const inspector = await page.locator('.inspector').innerText().catch(() => '(no 
 await page.getByText('Burrowpedia').click();
 await page.screenshot({ path: `${out}/5-burrowpedia.png` });
 
-console.log(JSON.stringify({ money, incomeFlows, nodeTip, breakdown, toolPrices, altar, altarMelted, offerings, demolish, inspector, errors }, null, 2));
-if (!incomeFlows || !nodeTipOk || !breakdownOk || !altarMelted || !demolishOk || errors.length) process.exitCode = 1;
+console.log(JSON.stringify({ money, incomeFlows, move, nodeTip, breakdown, toolPrices, altar, altarMelted, offerings, demolish, inspector, errors }, null, 2));
+if (!incomeFlows || !moveOk || !nodeTipOk || !breakdownOk || !altarMelted || !demolishOk || errors.length) process.exitCode = 1;
 await browser.close();

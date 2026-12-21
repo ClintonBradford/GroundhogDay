@@ -78,6 +78,8 @@ Costs rise linearly with each one built: the first costs C, then each next one c
 - **Maypoles** can come down; their ground refreezes unless another burrow or maypole holds it. Territory is recomputed from all burrows and maypoles in build order, so earlier claims keep contested tiles. Taking one down is refused while any of the player's roads or buildings stand on ground that would refreeze.
 - Burrows, nodes and altars cannot be demolished.
 
+**[D] Moving:** a player's holes, workshops and maypoles can be dragged to a new spot or rotated, for free. The new spot must be the player's own clear ground (it may overlap the building's old tiles). A moved workshop keeps its recipe but starts empty, and a moved hole's groundhog starts again from the new spot. A moved maypole takes its melted ground with it, refused if that would strand roads or buildings. Paths cannot be moved.
+
 | Concept | Size | Notes |
 |---|---|---|
 | Maypole | 1×1 | **[D]** The original's fire tower. Built on your own ground, it melts the snow for 7 tiles around and claims any unclaimed tiles there. Escalating cost. |

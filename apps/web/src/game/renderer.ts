@@ -85,6 +85,11 @@ export class Renderer {
   private anims = new Map<number, WalkerAnim>();
   private pan: { x: number; y: number } | null = null;
   private painting = false;
+  /**
+   * A building being dragged with the inspect tool: where on it the pointer grabbed it, its rotation
+   * (R rotates while dragging), and whether it has been moved or turned yet.
+   */
+  private moving: { id: number; offX: number; offY: number; rot: Dir; startX: number; startY: number; changed: boolean } | null = null;
   /** Tiles (and, for demolish, entities) already handled in the current drag stroke. */
   private painted = new Set<string>();
 
@@ -151,6 +156,7 @@ export class Renderer {
       return;
     }
     const t = this.tileAt(e);
+    if (this.tool.kind === 'inspect') this.startMove(t.x, t.y);
     this.painting = this.tool.kind === 'path' || this.tool.kind === 'demolish';
     this.painted.clear();
     if (this.tool.kind === 'demolish') this.history?.begin();
@@ -168,12 +174,14 @@ export class Renderer {
     this.hover = t;
     const w = this.game.world;
     const id = w.occ[tileIndex(w, t.x, t.y)]!;
-    this.cb.onHover?.(id === NONE ? null : { id, x: e.global.x, y: e.global.y });
+    this.cb.onHover?.(id === NONE || this.moving ? null : { id, x: e.global.x, y: e.global.y });
+    if (this.moving && (t.x !== this.moving.startX || t.y !== this.moving.startY)) this.moving.changed = true;
     if (this.painting) this.apply(t.x, t.y);
   }
 
   private pointerUp() {
     this.pan = null;
+    this.finishMove();
     if (this.painting && this.tool.kind === 'demolish') this.history?.end();
     this.painting = false;
   }
@@ -187,6 +195,54 @@ export class Renderer {
     const before = { x: (sx - this.camera.x) / this.camera.scale.x, y: (sy - this.camera.y) / this.camera.scale.y };
     this.camera.scale.set(scale);
     this.camera.position.set(sx - before.x * scale, sy - before.y * scale);
+  }
+
+  /** Movable: the player's own holes, workshops and maypoles. */
+  private movable(id: number) {
+    const e = this.game.world.entities[id];
+    return !!e && e.owner === this.game.player && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower');
+  }
+
+  private startMove(x: number, y: number) {
+    const w = this.game.world;
+    const id = w.occ[tileIndex(w, x, y)]!;
+    if (id === NONE || !this.movable(id)) return;
+    const e = w.entities[id]!;
+    this.moving = { id, offX: wrapX(w, x - e.x), offY: wrapY(w, y - e.y), rot: e.rot, startX: x, startY: y, changed: false };
+  }
+
+  /** Where the dragged building would go: the hovered tile minus the grab offset (clamped to its footprint). */
+  private moveTarget() {
+    const m = this.moving!;
+    const w = this.game.world;
+    const e = w.entities[m.id]!;
+    const fp = footprint(w.content.buildings.get(e.def)!, m.rot);
+    const h = this.hover ?? { x: m.startX, y: m.startY };
+    return { x: wrapX(w, h.x - Math.min(m.offX, fp.w - 1)), y: wrapY(w, h.y - Math.min(m.offY, fp.h - 1)), rot: m.rot };
+  }
+
+  private finishMove() {
+    const m = this.moving;
+    this.moving = null;
+    if (!m || !m.changed || !this.game.world.entities[m.id]) return;
+    const t = this.moveTargetFor(m);
+    this.game.submit({ type: 'move', player: this.game.player, id: m.id, x: t.x, y: t.y, rot: t.rot });
+  }
+
+  private moveTargetFor(m: NonNullable<Renderer['moving']>) {
+    const keep = this.moving;
+    this.moving = m;
+    const t = this.moveTarget();
+    this.moving = keep;
+    return t;
+  }
+
+  /** Rotate the building being dragged, if any. Returns whether there was one. */
+  rotateMove(delta: 1 | 3): boolean {
+    if (!this.moving) return false;
+    this.moving.rot = ((this.moving.rot + delta) & 3) as Dir;
+    this.moving.changed = true;
+    return true;
   }
 
   /** Apply the current tool to a tile. */
@@ -493,6 +549,11 @@ export class Renderer {
   private drawGhosts(w: World) {
     const g = this.ghosts.clear();
     for (const cmd of this.game.pending) this.ghostFor(g, w, cmd, 0.45);
+    if (this.moving?.changed && w.entities[this.moving.id]) {
+      const t = this.moveTarget();
+      this.ghostFor(g, w, { type: 'move', player: this.game.player, id: this.moving.id, ...t }, 0.6);
+      return;
+    }
     const h = this.hover;
     if (!h) return;
     const player = this.game.player;
@@ -504,10 +565,17 @@ export class Renderer {
 
   /** Preview of a command: its footprint, red where it cannot go. */
   private ghostFor(g: Graphics, w: World, cmd: Command, alpha: number) {
+    // A moving building may overlap its own current tiles.
+    const self = cmd.type === 'move' ? cmd.id : NONE;
     const ok = (x: number, y: number, needEmpty: boolean) => {
       const i = tileIndex(w, x, y);
-      return w.owner[i] === cmd.player && w.occ[i] === NONE && (!needEmpty || w.path[i] === 0);
+      return w.owner[i] === cmd.player && (w.occ[i] === NONE || w.occ[i] === self) && (!needEmpty || w.path[i] === 0);
     };
+    if (cmd.type === 'move') {
+      const e = w.entities[cmd.id];
+      if (!e) return;
+      cmd = { type: 'build', player: cmd.player, building: e.def, x: cmd.x, y: cmd.y, rot: cmd.rot };
+    }
     if (cmd.type === 'path') {
       const fill = cmd.path === 'dirt' ? colours.dirt : cmd.path === 'flagstone' ? colours.flagstone : colours.ghostBad;
       this.diamond(g, cmd.x, cmd.y, 4).fill({ color: ok(cmd.x, cmd.y, false) ? fill : colours.ghostBad, alpha });
