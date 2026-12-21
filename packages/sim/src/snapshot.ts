@@ -56,6 +56,7 @@ export function fromSnapshot(content: CheckedContent, s: Snapshot): World {
     events: [],
     layoutVersion: 0,
     ledger: null,
+    sales: null,
     offerings: null,
     completedAt: snap.completedAt,
   };

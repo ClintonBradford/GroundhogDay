@@ -5,6 +5,8 @@ import { cycleLength, NONE, type World } from './world.ts';
 export interface DayProjection {
   /** Income per player. */
   income: number[];
+  /** What each player is credited for in a day: good index → number sold (including shared goods). */
+  sales: Array<Record<number, number>>;
   /** Goods delivered per altar entity id, per want. */
   offerings: Record<number, number[]>;
 }
@@ -45,10 +47,11 @@ export function projectDay(w: World): DayProjection {
     walkers: [],
     events: [],
     ledger: w.players.map(() => 0),
+    sales: w.players.map(() => ({})),
     offerings: {},
   };
   for (let i = 0; i < rules.hopsPerDay; i++) step(sim);
-  const result = { income: sim.ledger!, offerings: sim.offerings! };
+  const result = { income: sim.ledger!, sales: sim.sales!, offerings: sim.offerings! };
   cache.set(w, { version: w.layoutVersion, day, result });
   return result;
 }

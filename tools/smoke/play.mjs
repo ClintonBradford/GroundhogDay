@@ -53,6 +53,27 @@ const money = await moneyPanel.innerText();
 const incomeFlows = during > before && (await readMoney()) > during;
 await page.screenshot({ path: `${out}/4-later.png` });
 
+// Hovering the money shows what a day sells; the tool bar shows prices.
+await moneyPanel.hover();
+const breakdown = await page.locator('.breakdown').innerText().catch(() => '(no breakdown)');
+await page.screenshot({ path: `${out}/4a-breakdown.png` });
+await page.mouse.move(700, 600);
+const toolPrices = await page.locator('.hud-tools .price').allInnerTexts();
+// Hovering a node says what it gives.
+const node = await page.evaluate(() => {
+  const w = window.__game.world;
+  const e = w.entities.find((e) => e && e.kind === 'node' && w.owner[e.y * w.width + e.x] === 0 && Math.abs(e.x - 24) < 7 && Math.abs(e.y - 24) < 7);
+  return e && { x: e.x, y: e.y };
+});
+p = at(node.x, node.y);
+await page.mouse.move(p.x, p.y - 4);
+await page.waitForTimeout(300);
+const nodeTip = await page.locator('.tooltip').innerText().catch(() => '(no tooltip)');
+await page.screenshot({ path: `${out}/4a-node-tip.png` });
+await page.mouse.move(700, 600);
+const nodeTipOk = /left today/.test(nodeTip) && /each/.test(nodeTip);
+const breakdownOk = /Twig|Pebble|Dew|Clover/.test(breakdown) && /Per day/.test(breakdown) && toolPrices.length >= 6;
+
 // Two maypoles north towards the frozen altar (centred on 24,6): the second melts it.
 await page.getByText('1×').click();
 await page.keyboard.press('7');
@@ -120,6 +141,6 @@ const inspector = await page.locator('.inspector').innerText().catch(() => '(no 
 await page.getByText('Burrowpedia').click();
 await page.screenshot({ path: `${out}/5-burrowpedia.png` });
 
-console.log(JSON.stringify({ money, incomeFlows, altar, altarMelted, offerings, demolish, inspector, errors }, null, 2));
-if (!incomeFlows || !altarMelted || !demolishOk || errors.length) process.exitCode = 1;
+console.log(JSON.stringify({ money, incomeFlows, nodeTip, breakdown, toolPrices, altar, altarMelted, offerings, demolish, inspector, errors }, null, 2));
+if (!incomeFlows || !nodeTipOk || !breakdownOk || !altarMelted || !demolishOk || errors.length) process.exitCode = 1;
 await browser.close();

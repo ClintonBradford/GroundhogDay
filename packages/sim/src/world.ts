@@ -138,6 +138,8 @@ export interface World {
   layoutVersion: number;
   /** When set, sales are tallied here per player (used by the reconciled-day simulation in ledger.ts). */
   ledger: number[] | null;
+  /** Alongside `ledger`: goods sold per player, as good index → count (what each player was credited for). */
+  sales: Array<Record<number, number>> | null;
   /** Alongside `ledger`: altar deliveries tallied per altar entity id and want. */
   offerings: Record<number, number[]> | null;
   /** The tick on which the last altar was filled, finishing the world; null while it runs. */
@@ -357,6 +359,7 @@ export function createWorld(opts: CreateWorldOptions): World {
     events: [],
     layoutVersion: 0,
     ledger: null,
+    sales: null,
     offerings: null,
     completedAt: null,
   };

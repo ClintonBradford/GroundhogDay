@@ -31,6 +31,8 @@ interface WalkerAnim {
 
 export interface RendererCallbacks {
   onSelect: (entityId: number | null) => void;
+  /** The entity under the pointer and the pointer's screen position, or null when over nothing. */
+  onHover?: (hover: { id: number; x: number; y: number } | null) => void;
 }
 
 /**
@@ -144,6 +146,7 @@ export class Renderer {
 
   private pointerDown(e: FederatedPointerEvent) {
     if (e.button === 2 || e.button === 1) {
+      this.cb.onHover?.(null);
       this.pan = { x: e.global.x, y: e.global.y };
       return;
     }
@@ -163,6 +166,9 @@ export class Renderer {
     }
     const t = this.tileAt(e);
     this.hover = t;
+    const w = this.game.world;
+    const id = w.occ[tileIndex(w, t.x, t.y)]!;
+    this.cb.onHover?.(id === NONE ? null : { id, x: e.global.x, y: e.global.y });
     if (this.painting) this.apply(t.x, t.y);
   }
 

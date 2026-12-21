@@ -201,7 +201,11 @@ function interact(w: World, k: Walker) {
         if (w.ledger) {
           const by = k.carryBy | bit(e.owner);
           const value = w.content.values[k.carry]!;
-          for (let p = 0; p < w.ledger.length; p++) if (by & bit(p)) w.ledger[p]! += value;
+          for (let p = 0; p < w.ledger.length; p++)
+            if (by & bit(p)) {
+              w.ledger[p]! += value;
+              if (w.sales) w.sales[p]![k.carry] = (w.sales[p]![k.carry] ?? 0) + 1;
+            }
         }
         k.carry = NONE;
         k.carryBy = 0;

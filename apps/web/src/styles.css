@@ -299,3 +299,103 @@ kbd {
   border-radius: 50%;
   border: 1px solid #3b2a20;
 }
+
+.hud-tools label.tool {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-width: 78px;
+  padding: 4px 6px;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+.hud-tools label.tool .icon {
+  display: block;
+}
+
+.hud-tools .price {
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+.hud-tools .price.short {
+  color: #c62828;
+  opacity: 1;
+}
+
+.hud-tools label.on .price.short {
+  color: #ffcdd2;
+}
+
+.money-wrap {
+  position: relative;
+}
+
+button.money {
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.money.pinned {
+  outline: 2px solid #8b5a2b;
+}
+
+.breakdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 280px;
+  z-index: 5;
+}
+
+.breakdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 4px 0;
+}
+
+.breakdown td {
+  padding: 2px 4px;
+}
+
+.breakdown td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown tfoot td {
+  border-top: 1px solid #d7ccc8;
+  font-weight: bold;
+}
+
+.breakdown .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #4a3426;
+}
+
+.small {
+  font-size: 0.8rem;
+  margin: 4px 0 0;
+}
+
+.tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 10;
+  padding: 6px 10px;
+  max-width: 260px;
+  font-size: 0.9rem;
+}
+
+.tooltip .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #4a3426;
+}

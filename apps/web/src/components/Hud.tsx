@@ -1,11 +1,12 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_GEM } from '@groundhog/content';
-import { altarMelted, builtBy, NONE, projectedIncome, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
+import { altarMelted, builtBy, NONE, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
 import { goodColour } from '#/game/palette.ts';
 import { sameTool, TOOLS, type Tool } from '#/game/tools.ts';
 import { Burrowpedia } from './Burrowpedia.tsx';
+import { ToolIcon } from './Icons.tsx';
 
 const ARROWS = ['↑ north', '→ east', '↓ south', '← west'];
 const SPEEDS = [
@@ -24,9 +25,11 @@ interface Props {
   onRotate: (r: Dir) => void;
   selected: number | null;
   onSelect: (id: number | null) => void;
+  /** Entity under the pointer, with screen position, for tooltips. */
+  hover: { id: number; x: number; y: number } | null;
 }
 
-export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSelect }: Props) {
+export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSelect, hover }: Props) {
   useSyncExternalStore(game.subscribe, game.getVersion, () => 0);
   useSyncExternalStore(history.subscribe, history.getVersion, () => 0);
   const [pedia, setPedia] = useState(false);
@@ -58,12 +61,7 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
             <div className="muted">{isNight ? 'Night' : `${Math.round(daylight * 100)}% of daylight`}</div>
           </div>
         </div>
-        <div className="panel">
-          <strong>🌰 {fmt(p.money)}</strong>
-          <div className="muted">
-            +{fmt(projectedIncome(w)[game.player]!)} per day · yesterday +{fmt(p.lastDayIncome)}
-          </div>
-        </div>
+        <Money game={game} />
         {game.canChangeSpeed && (
           <div className="panel speeds" role="radiogroup" aria-label="Speed">
             {SPEEDS.map((s) => (
@@ -82,12 +80,24 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
       </div>
 
       <div className="hud-tools panel" role="radiogroup" aria-label="Tool">
-        {TOOLS.map((t) => (
-          <label key={t.key} className={sameTool(t.tool, tool) ? 'on' : ''} title={t.hint}>
-            <input type="radio" name="tool" checked={sameTool(t.tool, tool)} onChange={() => onTool(t.tool)} />
-            <kbd>{t.key}</kbd> {t.label}
-          </label>
-        ))}
+        {TOOLS.map((t) => {
+          const price =
+            t.tool.kind === 'build' ? priceOf(w, game.player, { building: t.tool.building }) : t.tool.kind === 'path' ? priceOf(w, game.player, { path: t.tool.path }) : null;
+          return (
+            <label key={t.key} className={`tool${sameTool(t.tool, tool) ? ' on' : ''}`} title={t.hint}>
+              <input type="radio" name="tool" checked={sameTool(t.tool, tool)} onChange={() => onTool(t.tool)} />
+              <ToolIcon tool={t.tool} />
+              <span className="tool-label">
+                <kbd>{t.key}</kbd> {t.label}
+              </span>
+              {price !== null && (
+                <span className={`price${price > p.money ? ' short' : ''}`} title={price > p.money ? "You can't afford this yet" : 'Price of the next one'}>
+                  🌰 {fmt(price)}
+                </span>
+              )}
+            </label>
+          );
+        })}
         {tool.kind === 'build' && (
           <button onClick={() => onRotate(((rot + 1) & 3) as Dir)} title="R">
             Facing {ARROWS[rot]}
@@ -145,8 +155,92 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
       <div className="help muted">
         Right-drag to pan · scroll to zoom · R rotates{game.canChangeSpeed ? ' · Space pauses' : ''}
       </div>
+      {hover && w.entities[hover.id]?.kind === 'node' && <NodeTip w={w} e={w.entities[hover.id]!} x={hover.x} y={hover.y} />}
       {pedia && <Burrowpedia game={game} onClose={() => setPedia(false)} />}
     </>
+  );
+}
+
+/**
+ * Money, the day's income, and (on hover, or pinned by clicking) a breakdown of what one day sells:
+ * each good, how many, and its value. Goods made with other players count in full for everyone involved.
+ */
+function Money({ game }: { game: GameSource }) {
+  const [pinned, setPinned] = useState(false);
+  const [hover, setHover] = useState(false);
+  const w = game.world;
+  const p = w.players[game.player]!;
+  const day = projectDay(w);
+  const open = pinned || hover;
+  const rows = Object.entries(day.sales[game.player] ?? {})
+    .map(([g, n]) => ({ good: Number(g), n, value: w.content.values[Number(g)]! }))
+    .sort((a, b) => b.n * b.value - a.n * a.value);
+  const fmt = (n: number) => n.toLocaleString();
+  return (
+    <div className="money-wrap" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <button className={`panel money${pinned ? ' pinned' : ''}`} onClick={() => setPinned((v) => !v)} aria-expanded={open} title="Click to keep the breakdown open">
+        <strong>🌰 {fmt(p.money)}</strong>
+        <div className="muted">
+          +{fmt(day.income[game.player]!)} per day · yesterday +{fmt(p.lastDayIncome)}
+        </div>
+      </button>
+      {open && (
+        <div className="panel breakdown" role="region" aria-label="Income breakdown">
+          <strong>Sold each day</strong>
+          {rows.length === 0 ? (
+            <p className="muted">Nothing yet. Groundhogs earn by carrying goods to a burrow.</p>
+          ) : (
+            <table>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.good}>
+                    <td>
+                      <span className="dot" style={{ background: hex(goodColour(w.content.goodIds[r.good]!)) }} /> {w.content.src.goods[r.good]!.name}
+                    </td>
+                    <td className="num">{r.n} ×</td>
+                    <td className="num">{fmt(r.value)}</td>
+                    <td className="num">{fmt(r.n * r.value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={3}>Per day</td>
+                  <td className="num">{fmt(day.income[game.player]!)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          )}
+          <p className="muted small">Paid out a little every few seconds. Goods made with other players' resources pay everyone involved in full.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What a resource node gives: its good and value, today's stock, and whether it is frozen. */
+function NodeTip({ w, e, x, y }: { w: World; e: Entity; x: number; y: number }) {
+  const def = w.content.nodes.get(e.def)!;
+  const owner = w.owner[e.y * w.width + e.x]!;
+  const frozen = owner === NONE;
+  // Veins give the gem of whoever's territory they are in.
+  const good = def.good === ANY_GEM ? (frozen ? null : w.players[owner]!.gem) : w.content.goodIndex.get(def.good)!;
+  const goodName = good === null || good === NONE ? 'a gem' : w.content.src.goods[good]!.name;
+  return (
+    <div className="panel tooltip" style={{ left: x + 16, top: y + 16 }} role="tooltip">
+      <strong>{def.name}</strong>
+      <div>
+        {good !== null && good !== NONE && <span className="dot" style={{ background: hex(goodColour(w.content.goodIds[good]!)) }} />} {goodName}
+        {good !== null && good !== NONE && <> · 🌰 {w.content.values[good]} each</>}
+      </div>
+      <div className="muted">
+        {frozen
+          ? def.good === ANY_GEM
+            ? 'Frozen. Melt it to dig up gems: each player gets their own kind.'
+            : 'Frozen. Melt it with a maypole to harvest it.'
+          : `${e.stock} of ${def.yield} left today`}
+      </div>
+    </div>
   );
 }
 
@@ -209,6 +303,7 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
   const title = e.kind === 'node' ? c.nodes.get(e.def)!.name : c.buildings.get(e.def)!.name;
   const mine = e.owner === game.player;
   const recipes = c.src.recipes.filter((r) => r.inputs.length <= e.slots.length);
+  const inputName = (i: string) => (i === ANY_GEM ? 'any gem' : c.src.goods.find((g) => g.id === i)!.name);
   const def = e.kind === 'node' ? null : c.buildings.get(e.def)!;
 
   return (
@@ -251,18 +346,14 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
               <option value="">— none —</option>
               {recipes.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {c.src.goods.find((g) => g.id === r.output)!.name}
+                  {c.src.goods.find((g) => g.id === r.output)!.name} — 🌰 {c.src.values[r.output]} ({r.inputs.map(inputName).join(' + ')})
                 </option>
               ))}
             </select>
           </label>
           {e.recipe && (
             <p className="muted">
-              Needs:{' '}
-              {c.recipes
-                .get(e.recipe)!
-                .inputs.map((i) => (i === ANY_GEM ? 'any gem' : c.src.goods.find((g) => g.id === i)!.name))
-                .join(' + ')}
+              Needs: {c.recipes.get(e.recipe)!.inputs.map(inputName).join(' + ')} · worth 🌰 {c.src.values[c.recipes.get(e.recipe)!.output]} each
             </p>
           )}
           <div className="slots">

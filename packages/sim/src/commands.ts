@@ -66,6 +66,20 @@ export type CommandResult = { ok: true } | { ok: false; reason: RejectReason };
 
 const escalated = (base: number, step: number, count: number) => base + step * count;
 
+/** What `player` would pay now for their next building (by id) or path (by id), or null if it is not for sale. */
+export function priceOf(w: World, player: number, item: { building: string } | { path: string }): number | null {
+  const p = w.players[player];
+  if (!p) return null;
+  if ('building' in item) {
+    const cost = w.content.buildings.get(item.building)?.cost;
+    return cost ? escalated(cost.base, cost.step, p.owned[item.building] ?? 0) : null;
+  }
+  const idx = w.content.pathIndex.get(item.path);
+  if (idx === undefined) return null;
+  const cost = w.content.paths[idx]!.cost;
+  return escalated(cost.base, cost.step, p.owned[`path:${item.path}`] ?? 0);
+}
+
 function ownsArea(w: World, player: number, x: number, y: number, ww: number, hh: number) {
   for (let ty = y; ty < y + hh; ty++)
     for (let tx = x; tx < x + ww; tx++) if (w.owner[tileIndex(w, tx, ty)] !== player) return false;

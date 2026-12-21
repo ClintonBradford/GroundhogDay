@@ -16,6 +16,7 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
   const [rot, setRot] = useState<Dir>(1);
   const [selected, setSelected] = useState<number | null>(null);
   const [history, setHistory] = useState<DemolishHistory | null>(null);
+  const [hover, setHover] = useState<{ id: number; x: number; y: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -24,7 +25,7 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
       const { Renderer } = await import('#/game/renderer.ts');
       g = await load();
       if (cancelled) return g.destroy();
-      const r = await Renderer.create(host.current!, g, { onSelect: setSelected });
+      const r = await Renderer.create(host.current!, g, { onSelect: setSelected, onHover: setHover });
       if (cancelled) {
         r.destroy();
         g.destroy();
@@ -87,9 +88,9 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
 
   return (
     <div className="game">
-      <div ref={host} className="canvas-host" />
+      <div ref={host} className="canvas-host" onMouseLeave={() => setHover(null)} />
       {game && history ? (
-        <Hud game={game} history={history} tool={tool} onTool={setTool} rot={rot} onRotate={setRot} selected={selected} onSelect={select} />
+        <Hud game={game} history={history} tool={tool} onTool={setTool} rot={rot} onRotate={setRot} selected={selected} onSelect={select} hover={hover} />
       ) : (
         <div className="loading">{error ? `Couldn't start: ${error}` : 'Waking the groundhogs…'}</div>
       )}

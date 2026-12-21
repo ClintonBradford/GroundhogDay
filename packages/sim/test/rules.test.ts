@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, NONE, projectedIncome, step } from '../src/index.ts';
+import { applyCommand, NONE, priceOf, projectDay, projectedIncome, step } from '../src/index.ts';
 import { addWalker, lay, placeNode, ring, row, testWorld } from './helpers.ts';
 
 /** Hops a walker spends on tiles x=3..5 of row 5, entering from a flagstone tile at x=2. */
@@ -86,6 +86,19 @@ describe('harvest and sale (RULES §1, §3)', () => {
     // The shrub yields 3 twigs a day at 15 each.
     expect(w.players[0]!.lastDayIncome).toBe(45);
     expect(w.players[0]!.money).toBe(start + 45);
+    // The day's breakdown: 3 twigs.
+    expect(projectDay(w).sales[0]).toEqual({ [w.content.goodIndex.get('twig')!]: 3 });
+  });
+});
+
+describe('prices', () => {
+  it('quotes the next escalated price for buildings and paths', () => {
+    const w = testWorld();
+    expect(priceOf(w, 0, { building: 'home' })).toBe(1000);
+    applyCommand(w, { type: 'build', player: 0, building: 'home', x: 2, y: 2, rot: 0 });
+    expect(priceOf(w, 0, { building: 'home' })).toBe(1200);
+    expect(priceOf(w, 0, { path: 'dirt' })).toBe(60);
+    expect(priceOf(w, 0, { building: 'burrow' })).toBeNull();
   });
 });
 
