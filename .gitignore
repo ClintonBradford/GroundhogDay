@@ -13,3 +13,9 @@ recipes.json
 .nitro/
 dist-ssr/
 *.local
+
+# Agent skill files written by tooling (e.g. convex dev)
+.agents/
+.claude/skills/
+.continue/
+skills-lock.json
