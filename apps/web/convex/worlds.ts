@@ -17,7 +17,7 @@ export const create = mutation({
     const hopMs = Math.min(2000, Math.max(50, args.hopMs ?? DEFAULT_HOP_MS));
     const seed = Math.floor(Math.random() * 1_000_000) + 1;
     const layout = layoutFor(args.seats);
-    const world = createWorld({ content, width: layout.width, height: layout.height, seed, players: layout.seats });
+    const world = createWorld({ content, width: layout.width, height: layout.height, seed, players: layout.seats, altars: layout.altars });
     const startedAt = Date.now();
     const worldId = await ctx.db.insert('worlds', {
       name,
@@ -45,7 +45,14 @@ export const list = query({
           .query('players')
           .withIndex('by_world', (q) => q.eq('worldId', w._id))
           .take(MAX_SEATS);
-        return { _id: w._id, name: w.name, seats: w.seats.length, players: players.map((p) => p.name), startedAt: w.startedAt };
+        return {
+          _id: w._id,
+          name: w.name,
+          seats: w.seats.length,
+          players: players.map((p) => p.name),
+          startedAt: w.startedAt,
+          complete: w.completedAt !== undefined,
+        };
       }),
     );
   },

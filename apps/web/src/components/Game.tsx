@@ -52,7 +52,10 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+      // Leave keys alone while typing or choosing from a list; radio buttons (tools, speed) don't count.
+      const t0 = e.target;
+      if (t0 instanceof HTMLSelectElement || t0 instanceof HTMLTextAreaElement) return;
+      if (t0 instanceof HTMLInputElement && t0.type !== 'radio' && t0.type !== 'checkbox') return;
       const t = TOOLS.find((t) => t.key === e.key);
       if (t) setTool(t.tool);
       else if (e.key === 'r' || e.key === 'R') setRot((r) => ((r + (e.shiftKey ? 3 : 1)) & 3) as Dir);

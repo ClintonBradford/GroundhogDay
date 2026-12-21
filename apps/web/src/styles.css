@@ -267,3 +267,35 @@ kbd {
 .status {
   align-self: center;
 }
+
+.toast.good {
+  background: #2e7d32;
+}
+
+.banner {
+  position: absolute;
+  top: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  max-width: 460px;
+}
+
+.wants {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+
+.wants li.done {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.wants .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #3b2a20;
+}

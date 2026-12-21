@@ -34,9 +34,10 @@ export const loadForAdvance = internalQuery({
 });
 
 export const save = internalMutation({
-  args: { worldId: v.id('worlds'), tick: v.number(), hash: v.number(), data: v.string() },
-  handler: async (ctx, args) => {
+  args: { worldId: v.id('worlds'), tick: v.number(), hash: v.number(), data: v.string(), completedAt: v.union(v.number(), v.null()) },
+  handler: async (ctx, { completedAt, ...args }) => {
     await ctx.db.insert('snapshots', args);
+    if (completedAt !== null) await ctx.db.patch('worlds', args.worldId, { completedAt });
     // Keep the three most recent.
     const old = await ctx.db
       .query('snapshots')
@@ -64,7 +65,15 @@ export const advance = internalAction({
       const lastCommandTick = log.length ? log[log.length - 1]!.tick + 1 : w.tick;
       advanceWorld(w, log, Math.min(target, lastCommandTick));
       fastForward(w, target);
-      await ctx.runMutation(internal.snapshots.save, { worldId, tick: w.tick, hash: stateHash(w), data: JSON.stringify(toSnapshot(w)) });
+      await ctx.runMutation(internal.snapshots.save, {
+        worldId,
+        tick: w.tick,
+        hash: stateHash(w),
+        data: JSON.stringify(toSnapshot(w)),
+        completedAt: w.completedAt,
+      });
+      // A finished world never changes again, so it needs no more snapshots.
+      if (w.completedAt !== null) return;
     }
     const next = world.startedAt + (target + SNAPSHOT_EVERY_CYCLES * cycleHops) * world.hopMs;
     await ctx.scheduler.runAt(next, internal.snapshots.advance, { worldId });

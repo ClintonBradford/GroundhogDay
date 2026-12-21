@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, NONE, projectedIncome, step } from '../src/index.ts';
-import { addWalker, lay, placeNode, row, testWorld } from './helpers.ts';
+import { addWalker, lay, placeNode, ring, row, testWorld } from './helpers.ts';
 
 /** Hops a walker spends on tiles x=3..5 of row 5, entering from a flagstone tile at x=2. */
 function traverse(kinds: Array<'dirt' | 'flagstone'>) {
@@ -24,7 +24,7 @@ describe('path timing (RULES §3)', () => {
 });
 
 describe('route rule (RULES §3)', () => {
-  it('goes straight when it can, otherwise right, otherwise left, otherwise back', () => {
+  it('goes straight when it can, otherwise right, otherwise left, and stops at a dead end', () => {
     const w = testWorld();
     w.tick = 1;
     // Heading east along row 3 into a T: straight is blocked, right (south) and left (north) are open.
@@ -32,12 +32,26 @@ describe('route rule (RULES §3)', () => {
     const k = addWalker(w, 1, 3, 1);
     for (let t = 0; t < 4; t++) step(w);
     expect([k.x, k.y, k.dir]).toEqual([4, 4, 2]);
-    // Dead end at (4,4): the only way is back.
-    step(w);
-    expect([k.x, k.y, k.dir]).toEqual([4, 3, 0]);
-    // Back at the T heading north: straight on to (4,2).
-    step(w);
-    expect([k.x, k.y]).toEqual([4, 2]);
+    // Dead end at (4,4): groundhogs never turn back, so it waits there.
+    for (let t = 0; t < 5; t++) step(w);
+    expect([k.x, k.y, k.dir]).toEqual([4, 4, 2]);
+  });
+
+  it('only drops off or picks up on arriving at a tile', () => {
+    const w = testWorld();
+    w.tick = 1;
+    // A dead-end road beside a shrub: the walker arrives once, takes one twig, then stands still.
+    lay(w, 'flagstone', row(3, 1, 3));
+    placeNode(w, 'shrub', 3, 2);
+    const shrub = w.entities.find((e) => e?.kind === 'node')!;
+    const k = addWalker(w, 1, 3, 1);
+    step(w); // (2,3): nothing beside it
+    step(w); // (3,3): arrives; the shrub is on its left
+    expect(k.carry).toBe(w.content.goodIndex.get('twig'));
+    k.carry = NONE; // even with empty paws, standing still it takes nothing more
+    for (let t = 0; t < 5; t++) step(w);
+    expect(k.carry).toBe(NONE);
+    expect(shrub.stock).toBe(2);
   });
 
   it('does not let a walker step onto a tile held by one heading the same way', () => {
@@ -61,9 +75,10 @@ describe('route rule (RULES §3)', () => {
 describe('harvest and sale (RULES §1, §3)', () => {
   it('picks up from a node on the left and sells to the burrow on the right', () => {
     const w = testWorld();
-    // Burrow covers 9..11 × 9..11. A home at (7,8) faces east along row 8, a shrub at (8,7).
+    // Burrow covers 9..11 × 9..11, with a loop road around it. A home at (7,8) faces east onto the
+    // loop's corner, and a shrub at (8,7) is beside that corner.
     applyCommand(w, { type: 'build', player: 0, building: 'home', x: 7, y: 8, rot: 1 });
-    lay(w, 'flagstone', row(8, 8, 12));
+    lay(w, 'flagstone', ring(8, 8, 12, 12));
     placeNode(w, 'shrub', 8, 7);
     const start = w.players[0]!.money;
     const cycle = 148 + 16;
@@ -116,7 +131,7 @@ describe('crafting (RULES §5)', () => {
     expect(ws.slots.every((s) => s === NONE)).toBe(true);
   });
 
-  it('needs different specials for each "any special" input', () => {
+  it('needs different gems for each "any gem" input', () => {
     const { w, ws } = workshopScene();
     applyCommand(w, { type: 'setRecipe', player: 0, id: ws.id, recipe: 'trinket' });
     ws.slots[0] = w.content.goodIndex.get('quartz')!;
@@ -169,7 +184,7 @@ describe('reconciled day (RULES §2)', () => {
   /** The harvest scene from above, but the hole is built at `buildPhase` hops into day 0. */
   function scene(buildPhase: number) {
     const w = testWorld();
-    lay(w, 'flagstone', row(8, 8, 12));
+    lay(w, 'flagstone', ring(8, 8, 12, 12));
     placeNode(w, 'shrub', 8, 7);
     for (let t = 0; t < buildPhase; t++) step(w);
     step(w, [{ type: 'build', player: 0, building: 'home', x: 7, y: 8, rot: 1 }]);

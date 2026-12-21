@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyCommand, claim, createWorld, NONE, step, tileIndex, torusDelta } from '../src/index.ts';
-import { addWalker, content, lay, placeNode, row, testWorld } from './helpers.ts';
+import { addWalker, content, lay, placeNode, ring, row, testWorld } from './helpers.ts';
 
 describe('toroidal world', () => {
   it('wraps coordinates and measures shortest offsets around the ring', () => {
@@ -77,10 +77,11 @@ describe('toroidal world', () => {
     const burrow = w.entities.find((e) => e?.kind === 'burrow')!;
     expect([burrow.x, burrow.y]).toEqual([19, 19]);
     expect(w.owner[tileIndex(w, 18, 0)]).toBe(0);
-    // Row 18 runs above the burrow (which covers rows 19, 0, 1); a shrub sits just above the path.
-    applyCommand(w, { type: 'build', player: 0, building: 'home', x: 16, y: 18, rot: 1 });
-    lay(w, 'flagstone', row(18, 17, 22).map(([x, y]) => [x % 20, y] as [number, number]));
-    placeNode(w, 'shrub', 17, 17);
+    // The burrow covers 19, 0, 1 in both axes. A loop road runs round it, across both edges, with the
+    // hole and shrub at its corner as in the harvest test.
+    applyCommand(w, { type: 'build', player: 0, building: 'home', x: 17, y: 18, rot: 1 });
+    lay(w, 'flagstone', ring(18, 18, 22, 22).map(([x, y]) => [x % 20, y % 20] as [number, number]));
+    placeNode(w, 'shrub', 18, 17);
     for (let t = 0; t <= 164; t++) step(w);
     expect(w.players[0]!.lastDayIncome).toBe(45);
   });

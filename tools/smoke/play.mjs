@@ -1,4 +1,5 @@
-// Smoke test: load the game in a real browser, build a ring road with a groundhog hole, and watch it earn.
+// Smoke test: load the game in a real browser, build a ring road with a groundhog hole, watch it earn,
+// then put up maypoles to melt the altar.
 // Usage: node tools/smoke/play.mjs [url] [outDir]   (uses the installed Microsoft Edge)
 import { chromium } from 'playwright-core';
 
@@ -52,6 +53,21 @@ const money = await moneyPanel.innerText();
 const incomeFlows = during > before && (await readMoney()) > during;
 await page.screenshot({ path: `${out}/4-later.png` });
 
+// Two maypoles north towards the frozen altar (centred on 24,6): the second melts it.
+await page.getByText('1×').click();
+await page.keyboard.press('8');
+await click(24, 17);
+await page.waitForTimeout(1500);
+await click(24, 10);
+await page.waitForTimeout(1500);
+await page.keyboard.press('1');
+await click(24, 6);
+await page.waitForTimeout(300);
+const altar = await page.locator('.inspector').innerText().catch(() => '(no inspector)');
+const altarMelted = /passing by/.test(altar);
+const offerings = await page.locator('.hud-top .panel', { hasText: 'offerings' }).innerText().catch(() => '(no altar panel)');
+await page.screenshot({ path: `${out}/4b-altar.png` });
+
 // Inspect the burrow and open the Burrowpedia.
 await click(24, 24);
 await page.waitForTimeout(300);
@@ -59,6 +75,6 @@ const inspector = await page.locator('.inspector').innerText().catch(() => '(no 
 await page.getByText('Burrowpedia').click();
 await page.screenshot({ path: `${out}/5-burrowpedia.png` });
 
-console.log(JSON.stringify({ money, incomeFlows, inspector, errors }, null, 2));
-if (!incomeFlows || errors.length) process.exitCode = 1;
+console.log(JSON.stringify({ money, incomeFlows, altar, altarMelted, offerings, inspector, errors }, null, 2));
+if (!incomeFlows || !altarMelted || errors.length) process.exitCode = 1;
 await browser.close();

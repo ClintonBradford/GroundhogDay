@@ -1,8 +1,11 @@
-import { ANY_SPECIAL } from '@groundhog/content';
+import { ANY_GEM } from '@groundhog/content';
 import { applyCommand, type Command, type Scheduled } from './commands.ts';
-import { projectedIncome } from './ledger.ts';
-import { back, DX, DY, left, right, type Dir } from './geom.ts';
+import { projectDay } from './ledger.ts';
+import { DX, DY, left, right, type Dir } from './geom.ts';
 import {
+  altarFilled,
+  altarWant,
+  bit,
   cycleLength,
   NONE,
   roleAt,
@@ -22,7 +25,7 @@ import {
  * Advance the world by one hop. Order within a hop (docs/RULES.md §5):
  *  1. income payout (every payoutHops), then dawn or dusk;
  *  2. this hop's commands, in server order;
- *  3. walkers, in id order: move, then drop off or pick up one good;
+ *  3. walkers, in id order: move; a walker that moved then drops off or picks up one good;
  *  4. workshops with complete inputs consume them; products are available from the next hop.
  */
 export function step(w: World, commands: readonly Command[] = []) {
@@ -64,32 +67,58 @@ export function advance(w: World, log: readonly Scheduled[], toTick: number) {
   }
 }
 
+/** The share of a whole day's amount due for cycle phases [from, to); over a full cycle the shares sum to `day`. */
+const share = (day: number, from: number, to: number, cycle: number) => Math.floor((day * to) / cycle) - Math.floor((day * from) / cycle);
+
 /**
- * Pay each player the share of the reconciled day (ledger.ts) for cycle phases [from, to).
- * Payouts use the layout as it stands now, and a cycle with an unchanged layout pays exactly one day's income.
+ * Pay each player, and credit each altar, the share of the reconciled day (ledger.ts) for cycle phases
+ * [from, to). Payouts use the layout as it stands now, and a cycle with an unchanged layout pays exactly one
+ * day's income and delivers one day's offerings.
  */
 function pay(w: World, from: number, to: number) {
-  // The reconciled-day simulation itself only tallies sales; it never pays anyone.
+  // The reconciled-day simulation itself only tallies; it never pays anyone.
   if (w.ledger) return;
   const cycle = cycleLength(w);
-  const income = projectedIncome(w);
+  const day = projectDay(w);
   for (const p of w.players) {
-    const day = income[p.id]!;
-    const amount = Math.floor((day * to) / cycle) - Math.floor((day * from) / cycle);
+    const amount = share(day.income[p.id]!, from, to, cycle);
     p.money += amount;
     p.paidToday += amount;
   }
+  let filledAny = false;
+  for (const [id, counts] of Object.entries(day.offerings)) {
+    const e = w.entities[Number(id)];
+    if (!e || e.kind !== 'altar') continue;
+    const wants = w.content.buildings.get(e.def)!.wants;
+    const wasFilled = altarFilled(w, e);
+    counts.forEach((n, i) => {
+      const before = e.delivered[i]!;
+      e.delivered[i] = Math.min(wants[i]!.count, before + share(n, from, to, cycle));
+      // A want that fills changes what the altar accepts, so it counts as a layout change.
+      if (e.delivered[i] === wants[i]!.count && before < wants[i]!.count) w.layoutVersion++;
+    });
+    if (!wasFilled && altarFilled(w, e)) {
+      w.events.push({ tick: w.tick, kind: 'altar_filled', altar: e.id });
+      filledAny = true;
+    }
+  }
+  if (filledAny && w.completedAt === null && w.entities.every((e) => e?.kind !== 'altar' || altarFilled(w, e))) {
+    w.completedAt = w.tick;
+    w.events.push({ tick: w.tick, kind: 'world_complete' });
+  }
 }
 
+/** Every day starts afresh from the built layout alone (RULES §2): nothing carries over but buildings, roads and totals. */
 function dawn(w: World) {
   w.walkers = [];
-  const clear = w.content.src.rules.clearWorkshopsAtDawn;
   for (const e of w.entities) {
     if (!e) continue;
     if (e.kind === 'node') e.stock = w.content.nodes.get(e.def)!.yield;
-    else if (e.kind === 'workshop' && clear) {
+    else if (e.kind === 'workshop') {
       e.slots.fill(NONE);
+      e.slotBy.fill(0);
       e.output = NONE;
+      e.outputBy = 0;
     } else if (e.kind === 'home') spawnWalkers(w, e);
   }
 }
@@ -116,9 +145,9 @@ function moveWalkers(w: World) {
       k.cd--;
       continue;
     }
-    // Straight, else right, else left; turn back only at a dead end.
+    // Straight, else right, else left. Groundhogs never turn back: at a dead end they stop, so roads need loops.
     let d: Dir | null = null;
-    for (const c of [k.dir, right(k.dir), left(k.dir), back(k.dir)] as Dir[]) {
+    for (const c of [k.dir, right(k.dir), left(k.dir)] as Dir[]) {
       if (walkable(w, k.x + DX[c], k.y + DY[c])) {
         d = c;
         break;
@@ -143,9 +172,10 @@ function moveWalkers(w: World) {
         k.y = ty;
         k.dir = d;
         k.cd = hops + speedup - 1;
+        // Groundhogs only drop off or pick up on arriving at a tile, never while standing still.
+        interact(w, k);
       }
     }
-    interact(w, k);
   }
 }
 
@@ -166,14 +196,32 @@ function interact(w: World, k: Walker) {
     for (const { e, x, y } of neighbours(w, k)) {
       const role = roleAt(w, e, x, y);
       if (role === 'sell') {
+        // Every contributor, and the burrow's owner, earns the good's full value (RULES §1).
         // Visible sales are for show; money comes from the reconciled day (see pay).
-        if (w.ledger) w.ledger[e.owner]! += w.content.values[k.carry]!;
+        if (w.ledger) {
+          const by = k.carryBy | bit(e.owner);
+          const value = w.content.values[k.carry]!;
+          for (let p = 0; p < w.ledger.length; p++) if (by & bit(p)) w.ledger[p]! += value;
+        }
         k.carry = NONE;
+        k.carryBy = 0;
         return;
       }
       if (role === 'in' && e.slots[slotAt(w, e, x, y)] === NONE && workshopAccepts(w, e, k.carry)) {
-        e.slots[slotAt(w, e, x, y)] = k.carry;
+        const slot = slotAt(w, e, x, y);
+        e.slots[slot] = k.carry;
+        e.slotBy[slot] = k.carryBy;
         k.carry = NONE;
+        k.carryBy = 0;
+        return;
+      }
+      if (role === 'offer') {
+        const want = altarWant(w, e, k.carry);
+        if (want < 0) continue;
+        // Like sales, offerings count from the reconciled day (see pay); this tallies them for it.
+        if (w.offerings) (w.offerings[e.id] ??= w.content.buildings.get(e.def)!.wants.map(() => 0))[want]!++;
+        k.carry = NONE;
+        k.carryBy = 0;
         return;
       }
     }
@@ -185,22 +233,26 @@ function interact(w: World, k: Walker) {
       if (good === NONE) continue;
       e.stock--;
       k.carry = good;
+      k.carryBy = bit(w.owner[tileIndex(w, e.x, e.y)]!);
       return;
     }
     if (roleAt(w, e, x, y) === 'out' && e.output !== NONE) {
       k.carry = e.output;
+      k.carryBy = e.outputBy;
       e.output = NONE;
+      e.outputBy = 0;
       return;
     }
   }
 }
 
 function nodeGood(w: World, e: Entity): number {
-  const def = w.content.nodes.get(e.def)!;
-  if (def.good !== ANY_SPECIAL) return w.content.goodIndex.get(def.good)!;
-  // Veins yield the special good of whoever's territory they are in; frozen veins yield nothing.
+  // Frozen nodes yield nothing. Veins yield the gem of whoever's territory they are in.
   const owner = w.owner[tileIndex(w, e.x, e.y)]!;
-  return owner === NONE ? NONE : w.players[owner]!.special;
+  if (owner === NONE) return NONE;
+  const def = w.content.nodes.get(e.def)!;
+  if (def.good !== ANY_GEM) return w.content.goodIndex.get(def.good)!;
+  return w.players[owner]!.gem;
 }
 
 function craft(w: World) {
@@ -210,6 +262,9 @@ function craft(w: World) {
     if (!inputs) continue;
     if (e.slots.filter((g) => g !== NONE).length !== inputs.length) continue;
     e.output = w.content.goodIndex.get(w.content.recipes.get(e.recipe!)!.output)!;
+    // The product belongs to everyone whose goods went in, and to the workshop's owner.
+    e.outputBy = e.slotBy.reduce((a, b) => a | b, bit(e.owner));
     e.slots.fill(NONE);
+    e.slotBy.fill(0);
   }
 }

@@ -1,5 +1,7 @@
 import { Application, Container, Graphics, type FederatedPointerEvent } from 'pixi.js';
 import {
+  altarFilled,
+  altarMelted,
   footprint,
   NONE,
   tileIndex,
@@ -13,7 +15,7 @@ import {
 } from '@groundhog/sim';
 import { centre, TH, toTile, TW, vertex } from './iso.ts';
 import type { GameSource } from './source.ts';
-import { colours, goodColour, nodeColours } from './palette.ts';
+import { colours, goodColour, INK, nodeColours } from './palette.ts';
 import type { Tool } from './tools.ts';
 
 interface WalkerAnim {
@@ -290,9 +292,10 @@ export class Renderer {
     const r = vertex(x + ww, y);
     const b = vertex(x + ww, y + hh);
     const l = vertex(x, y + hh);
-    g.poly([l.x, l.y, b.x, b.y, b.x, b.y - height, l.x, l.y - height]).fill(shade(side, 0.8));
-    g.poly([b.x, b.y, r.x, r.y, r.x, r.y - height, b.x, b.y - height]).fill(side);
-    g.poly([t.x, t.y - height, r.x, r.y - height, b.x, b.y - height, l.x, l.y - height]).fill(top);
+    const ink = { width: 2, color: INK, join: 'round' as const };
+    g.poly([l.x, l.y, b.x, b.y, b.x, b.y - height, l.x, l.y - height]).fill(shade(side, 0.8)).stroke(ink);
+    g.poly([b.x, b.y, r.x, r.y, r.x, r.y - height, b.x, b.y - height]).fill(side).stroke(ink);
+    g.poly([t.x, t.y - height, r.x, r.y - height, b.x, b.y - height, l.x, l.y - height]).fill(top).stroke(ink);
   }
 
   private drawEntities(w: World) {
@@ -305,12 +308,12 @@ export class Renderer {
         case 'burrow': {
           this.box(g, e.x, e.y, e.w, e.h, 14, colours.burrow, colours.burrowTop);
           const c = centre(e.x + e.w / 2 - 0.5, e.y + e.h / 2 - 0.5);
-          g.ellipse(c.x, c.y - 14, 14, 7).fill(0x3e2723);
+          g.ellipse(c.x, c.y - 14, 14, 7).fill(0x3e2723).stroke({ width: 2, color: INK });
           break;
         }
         case 'home': {
           const c = centre(e.x, e.y);
-          g.ellipse(c.x, c.y, 22, 11).fill(colours.home);
+          g.ellipse(c.x, c.y, 22, 11).fill(colours.home).stroke({ width: 2, color: INK });
           g.ellipse(c.x, c.y - 2, 12, 6).fill(0x2b1b14);
           // A notch towards the exit.
           const d = [[0, -1], [1, 0], [0, 1], [-1, 0]][e.rot]!;
@@ -341,10 +344,12 @@ export class Renderer {
           }
           break;
         }
-        case 'tower': {
-          this.box(g, e.x + 0.3, e.y + 0.3, 0.4, 0.4, 36, colours.tower, 0xffccbc);
+        case 'tower':
+          this.drawMaypole(g, e);
           break;
-        }
+        case 'altar':
+          this.drawAltar(g, w, e);
+          break;
         case 'node':
           this.drawNode(g, e, w.owner[tileIndex(w, e.x, e.y)] === NONE);
           break;
@@ -359,6 +364,47 @@ export class Renderer {
     }
   }
 
+  /** A maypole: a striped pole with a flower crown and ribbons streaming down. */
+  private drawMaypole(g: Graphics, e: Entity) {
+    const c = centre(e.x, e.y);
+    const ink = { width: 2, color: INK };
+    g.ellipse(c.x, c.y, 14, 7).fill({ color: 0x000000, alpha: 0.15 });
+    const top = c.y - 58;
+    colours.ribbons.forEach((col, i) => {
+      const dx = (i - 1) * 16;
+      g.moveTo(c.x, top + 4)
+        .quadraticCurveTo(c.x + dx * 0.6, top + 20, c.x + dx, c.y - 6)
+        .stroke({ width: 3, color: col, cap: 'round' });
+    });
+    g.roundRect(c.x - 3, top, 6, c.y - top, 2).fill(colours.pole).stroke(ink);
+    for (let y = top + 10; y < c.y - 4; y += 12) g.moveTo(c.x - 3, y).lineTo(c.x + 3, y - 5).stroke({ width: 2, color: colours.ribbons[0]! });
+    g.circle(c.x, top - 2, 7).fill(0x81c784).stroke(ink);
+    for (const [dx, dy, col] of [[-5, -2, 0xffffff], [4, -5, 0xffd54f], [3, 2, 0xf06292]] as const) g.circle(c.x + dx, top - 2 + dy, 2.2).fill(col);
+  }
+
+  /** An altar: a low stone dais with a standing stone. Frozen ones are iced over; filled ones glow. */
+  private drawAltar(g: Graphics, w: World, e: Entity) {
+    const melted = altarMelted(w, e);
+    const filled = altarFilled(w, e);
+    this.box(g, e.x, e.y, e.w, e.h, 8, colours.altar, colours.altarTop);
+    const cx = e.x + (e.w >> 1);
+    const cy = e.y + (e.h >> 1);
+    this.box(g, cx + 0.15, cy + 0.15, 0.7, 0.7, 40, colours.altar, colours.altarTop);
+    const c = centre(cx, cy);
+    // A carved groundhog face on the standing stone.
+    g.circle(c.x + 6, c.y - 30, 5).stroke({ width: 2, color: INK });
+    if (filled) g.circle(c.x, c.y - 58, 10).fill({ color: 0xfff59d, alpha: 0.9 }).stroke({ width: 2, color: INK });
+    if (!melted) {
+      // Frost: a translucent icy shell over the whole altar.
+      const t = vertex(e.x, e.y);
+      const r = vertex(e.x + e.w, e.y);
+      const b = vertex(e.x + e.w, e.y + e.h);
+      const l = vertex(e.x, e.y + e.h);
+      g.poly([t.x, t.y - 12, r.x, r.y - 12, b.x, b.y, l.x, l.y]).fill({ color: colours.ice, alpha: 0.6 });
+      g.roundRect(c.x - 14, c.y - 50, 28, 50, 10).fill({ color: colours.ice, alpha: 0.6 }).stroke({ width: 1.5, color: 0x90caf9 });
+    }
+  }
+
   /** Nodes on unclaimed (frozen) ground are drawn faded under a frost glaze. */
   private drawNode(g: Graphics, e: Entity, frozen: boolean) {
     const c = centre(e.x, e.y);
@@ -366,22 +412,22 @@ export class Renderer {
     const col = nodeColours[e.def] ?? 0x888888;
     switch (e.def) {
       case 'shrub':
-        g.circle(c.x - 7, c.y - 6, 9).fill({ color: col, alpha });
-        g.circle(c.x + 7, c.y - 6, 9).fill({ color: col, alpha });
-        g.circle(c.x, c.y - 13, 10).fill({ color: shade(col, 1.15), alpha });
+        g.circle(c.x - 7, c.y - 6, 9).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
+        g.circle(c.x + 7, c.y - 6, 9).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
+        g.circle(c.x, c.y - 13, 10).fill({ color: shade(col, 1.15), alpha }).stroke({ width: 1.5, color: INK, alpha });
         break;
       case 'rock':
-        g.poly([c.x - 14, c.y, c.x - 8, c.y - 14, c.x + 6, c.y - 16, c.x + 15, c.y - 2, c.x + 4, c.y + 5]).fill({ color: col, alpha });
+        g.poly([c.x - 14, c.y, c.x - 8, c.y - 14, c.x + 6, c.y - 16, c.x + 15, c.y - 2, c.x + 4, c.y + 5]).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
         break;
       case 'puddle':
-        g.ellipse(c.x, c.y, 20, 9).fill({ color: col, alpha });
+        g.ellipse(c.x, c.y, 20, 9).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
         break;
       case 'clover_patch':
-        for (const [dx, dy] of [[-8, -2], [6, -5], [0, 4], [10, 3]] as const) g.circle(c.x + dx, c.y + dy - 4, 5).fill({ color: col, alpha });
+        for (const [dx, dy] of [[-8, -2], [6, -5], [0, 4], [10, 3]] as const) g.circle(c.x + dx, c.y + dy - 4, 5).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
         break;
       default:
-        g.poly([c.x - 10, c.y, c.x - 4, c.y - 20, c.x + 2, c.y]).fill({ color: col, alpha });
-        g.poly([c.x, c.y + 2, c.x + 6, c.y - 14, c.x + 12, c.y + 2]).fill({ color: shade(col, 1.2), alpha });
+        g.poly([c.x - 10, c.y, c.x - 4, c.y - 20, c.x + 2, c.y]).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
+        g.poly([c.x, c.y + 2, c.x + 6, c.y - 14, c.x + 12, c.y + 2]).fill({ color: shade(col, 1.2), alpha }).stroke({ width: 1.5, color: INK, alpha });
     }
     if (frozen) g.ellipse(c.x, c.y - 6, 20, 14).fill({ color: 0xffffff, alpha: 0.45 });
     else if (e.stock > 0) g.circle(c.x + 14, c.y - 16, 5).fill(0xffffff).stroke({ width: 1, color: 0x555555 });
@@ -414,15 +460,16 @@ export class Renderer {
       const lift = Math.sin(Math.PI * t) * 10;
       g.ellipse(c.x, c.y + 2, 10, 4).fill({ color: 0x000000, alpha: 0.2 });
       const by = c.y - 10 - lift;
-      g.ellipse(c.x, by, 9, 11).fill(colours.hog);
+      const hogInk = { width: 1.5, color: INK };
+      g.circle(c.x - 5, by - 18, 2.5).fill(colours.hog).stroke(hogInk);
+      g.circle(c.x + 5, by - 18, 2.5).fill(colours.hog).stroke(hogInk);
+      g.ellipse(c.x, by, 9, 11).fill(colours.hog).stroke(hogInk);
       g.ellipse(c.x, by + 3, 5, 6).fill(colours.hogBelly);
-      g.circle(c.x, by - 12, 7).fill(colours.hog);
-      g.circle(c.x - 5, by - 18, 2.5).fill(colours.hog);
-      g.circle(c.x + 5, by - 18, 2.5).fill(colours.hog);
+      g.circle(c.x, by - 12, 7).fill(colours.hog).stroke(hogInk);
       g.circle(c.x - 2.5, by - 13, 1.2).fill(0x000000);
       g.circle(c.x + 2.5, by - 13, 1.2).fill(0x000000);
       g.ellipse(c.x, by - 9, 2.5, 1.8).fill(0xffffff);
-      if (k.carry !== NONE) g.circle(c.x, by - 27, 6).fill(goodColour(w.content.goodIds[k.carry]!)).stroke({ width: 1.5, color: 0xffffff });
+      if (k.carry !== NONE) g.circle(c.x, by - 27, 6).fill(goodColour(w.content.goodIds[k.carry]!)).stroke({ width: 1.5, color: INK });
     }
     for (const id of this.anims.keys()) if (!seen.has(id)) this.anims.delete(id);
   }

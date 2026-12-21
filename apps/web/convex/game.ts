@@ -27,7 +27,21 @@ export function layoutFor(seats: number) {
     { x: 13, y: 39 },
     { x: 39, y: 39 },
   ];
-  return { width: 52, height: 52, seats: all.slice(0, seats) };
+  // Altars sit midway between neighbours (on the torus there are two such points per pair). With more than
+  // one seat, the second altar needs two players' gems.
+  const altars =
+    seats === 1
+      ? [{ def: 'frost_altar', x: 13, y: 0 }]
+      : seats === 2
+        ? [
+            { def: 'frost_altar', x: 26, y: 13 },
+            { def: 'twin_altar', x: 0, y: 13 },
+          ]
+        : [
+            { def: 'frost_altar', x: 26, y: 26 },
+            { def: 'twin_altar', x: 0, y: 0 },
+          ];
+  return { width: 52, height: 52, seats: all.slice(0, seats), altars };
 }
 
 export function tickAt(world: { startedAt: number; hopMs: number }, now: number) {

@@ -1,4 +1,9 @@
-/** Placeholder colours until the art pass. */
+/**
+ * Placeholder colours until the art pass. The intended style (RULES §10) is simple, friendly cartoon line
+ * art in 3D isometric: flat fills with a dark ink outline.
+ */
+export const INK = 0x4a3426;
+
 export const colours = {
   sky: 0xcfe3f2,
   snow: 0xeef4fa,
@@ -13,7 +18,11 @@ export const colours = {
   home: 0x6d4c41,
   workshop: 0xc9a66b,
   workshopTop: 0xe0c48c,
-  tower: 0xff8a50,
+  pole: 0xf6e7c8,
+  ribbons: [0xf06292, 0x4fc3f7, 0xffd54f],
+  altar: 0x90a4ae,
+  altarTop: 0xcfd8dc,
+  ice: 0xe3f2fd,
   hog: 0x8b5a2b,
   hogBelly: 0xd7b48a,
   ghostOk: 0xffffff,

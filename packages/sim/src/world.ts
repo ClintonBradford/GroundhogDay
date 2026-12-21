@@ -1,6 +1,5 @@
 import {
-  ANY_SPECIAL,
-  variantAt,
+  ANY_GEM,
   type BuildingDef,
   type CheckedContent,
   type NodeDef,
@@ -16,11 +15,11 @@ export interface Compiled {
   src: CheckedContent;
   goodIds: string[];
   goodIndex: Map<string, number>;
-  goodKind: Array<'common' | 'special' | 'crafted'>;
-  /** Sale value at mastery level 0, by good index. */
+  goodKind: Array<'common' | 'gem' | 'crafted'>;
+  /** Sale value by good index. */
   values: number[];
-  /** Special goods, in content order. */
-  specials: number[];
+  /** Gem goods, in content order. */
+  gems: number[];
   buildings: Map<string, BuildingDef>;
   /** Grid path values are index + 1; 0 means no path. */
   paths: PathDef[];
@@ -37,7 +36,7 @@ export function compile(src: CheckedContent): Compiled {
     goodIndex: new Map(goodIds.map((id, i) => [id, i])),
     goodKind: src.goods.map((g) => g.kind),
     values: goodIds.map((id) => src.values[id]!),
-    specials: src.goods.flatMap((g, i) => (g.kind === 'special' ? [i] : [])),
+    gems: src.goods.flatMap((g, i) => (g.kind === 'gem' ? [i] : [])),
     buildings: new Map(src.buildings.map((b) => [b.id, b])),
     paths: src.paths,
     pathIndex: new Map(src.paths.map((p, i) => [p.id, i])),
@@ -53,10 +52,8 @@ export interface Player {
   money: number;
   /** How many of each building or path type the player has, for escalating costs. Path keys are "path:<id>". */
   owned: Record<string, number>;
-  /** Mastery level, which selects recipe variants. */
-  level: number;
-  /** The good index of this player's special good. */
-  special: number;
+  /** The good index of this player's gem. */
+  gem: number;
   /** Income paid so far in the current day+night cycle, and the total for the previous one. */
   paidToday: number;
   lastDayIncome: number;
@@ -83,10 +80,16 @@ export interface Entity {
   recipe: string | null;
   /** Workshop input slot contents (good index or NONE), one per 'in' tile in row-major order. */
   slots: number[];
+  /** Contributors (a bitmask of player ids) of the good in each slot. */
+  slotBy: number[];
   /** Workshop product waiting on the output tile, or NONE. */
   output: number;
+  /** Contributors of the waiting product. */
+  outputBy: number;
   /** Node goods left today. */
   stock: number;
+  /** Altar progress: goods delivered so far for each of its wants. Persists across days. */
+  delivered: number[];
 }
 
 export interface Walker {
@@ -98,10 +101,19 @@ export interface Walker {
   cd: number;
   /** Carried good index, or NONE. */
   carry: number;
+  /**
+   * Contributors of the carried good, as a bitmask of player ids: whose territory it was harvested in,
+   * and whose workshops it and its ingredients passed through. Each contributor earns its full value
+   * when it is sold (RULES §1).
+   */
+  carryBy: number;
   home: number;
 }
 
-export type SimEvent = { tick: number; kind: 'rejected'; player: number; command: string; reason: string };
+export type SimEvent =
+  | { tick: number; kind: 'rejected'; player: number; command: string; reason: string }
+  | { tick: number; kind: 'altar_filled'; altar: number }
+  | { tick: number; kind: 'world_complete' };
 
 export interface World {
   content: Compiled;
@@ -126,7 +138,14 @@ export interface World {
   layoutVersion: number;
   /** When set, sales are tallied here per player (used by the reconciled-day simulation in ledger.ts). */
   ledger: number[] | null;
+  /** Alongside `ledger`: altar deliveries tallied per altar entity id and want. */
+  offerings: Record<number, number[]> | null;
+  /** The tick on which the last altar was filled, finishing the world; null while it runs. */
+  completedAt: number | null;
 }
+
+/** Bitmask bit for a player, for contributor sets. Worlds hold at most 31 players. */
+export const bit = (player: number) => (player >= 0 ? 1 << player : 0);
 
 export const cycleLength = (w: World) => w.content.src.rules.hopsPerDay + w.content.src.rules.nightHops;
 export const dayOf = (w: World) => Math.floor(w.tick / cycleLength(w));
@@ -174,27 +193,44 @@ export function workshopInputs(w: World, e: Entity): string[] | null {
   if (!e.recipe) return null;
   const recipe = w.content.recipes.get(e.recipe);
   if (!recipe) return null;
-  return variantAt(recipe, w.players[e.owner]?.level ?? 0).inputs;
+  return recipe.inputs;
 }
 
-/** Could this workshop accept `good` right now? Only goods its recipe still needs; specials must differ. */
+/** Is an altar melted (its centre tile claimed by someone)? Frozen altars take nothing. */
+export function altarMelted(w: World, e: Entity) {
+  return w.owner[tileIndex(w, e.x + (e.w >> 1), e.y + (e.h >> 1))] !== NONE;
+}
+
+/** Which of an altar's wants would `good` count towards right now (-1 if none)? */
+export function altarWant(w: World, e: Entity, good: number): number {
+  if (!altarMelted(w, e)) return -1;
+  const wants = w.content.buildings.get(e.def)!.wants;
+  const id = w.content.goodIds[good];
+  return wants.findIndex((want, i) => want.good === id && e.delivered[i]! < want.count);
+}
+
+export function altarFilled(w: World, e: Entity) {
+  return w.content.buildings.get(e.def)!.wants.every((want, i) => e.delivered[i]! >= want.count);
+}
+
+/** Could this workshop accept `good` right now? Only goods its recipe still needs; gems must differ. */
 export function workshopAccepts(w: World, e: Entity, good: number): boolean {
   if (e.output !== NONE) return false;
   const inputs = workshopInputs(w, e);
   if (!inputs) return false;
   const remaining = inputs.slice();
-  const usedSpecials = new Set<number>();
+  const usedGems = new Set<number>();
   for (const g of e.slots) {
     if (g === NONE) continue;
     const exact = remaining.indexOf(w.content.goodIds[g]!);
     if (exact >= 0) remaining.splice(exact, 1);
     else {
-      remaining.splice(remaining.indexOf(ANY_SPECIAL), 1);
-      usedSpecials.add(g);
+      remaining.splice(remaining.indexOf(ANY_GEM), 1);
+      usedGems.add(g);
     }
   }
   if (remaining.includes(w.content.goodIds[good]!)) return true;
-  return w.content.goodKind[good] === 'special' && remaining.includes(ANY_SPECIAL) && !usedSpecials.has(good);
+  return w.content.goodKind[good] === 'gem' && remaining.includes(ANY_GEM) && !usedGems.has(good);
 }
 
 export function addEntity(
@@ -216,8 +252,11 @@ export function addEntity(
     roles: fp.cells,
     recipe: null,
     slots: fp.cells.filter((r) => r === 'in').map(() => NONE),
+    slotBy: fp.cells.filter((r) => r === 'in').map(() => 0),
     output: NONE,
+    outputBy: 0,
     stock: init.stock ?? 0,
+    delivered: init.kind === 'altar' ? (w.content.buildings.get(init.def)?.wants.map(() => 0) ?? []) : [],
   };
   w.entities[e.id] = e;
   for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = e.id;
@@ -227,7 +266,7 @@ export function addEntity(
 /** Put a home's groundhogs out on its tile, facing its exit. */
 export function spawnWalkers(w: World, home: Entity) {
   const n = w.content.buildings.get(home.def)?.walkers ?? 0;
-  for (let k = 0; k < n; k++) w.walkers.push({ id: w.nextWalkerId++, x: home.x, y: home.y, dir: home.rot, cd: 0, carry: NONE, home: home.id });
+  for (let k = 0; k < n; k++) w.walkers.push({ id: w.nextWalkerId++, x: home.x, y: home.y, dir: home.rot, cd: 0, carry: NONE, carryBy: 0, home: home.id });
 }
 
 export function removeEntity(w: World, e: Entity) {
@@ -274,6 +313,8 @@ export interface CreateWorldOptions {
   seed: number;
   /** Burrow centres, one per player. */
   players: Array<{ x: number; y: number }>;
+  /** Altars to place (centres), frozen until a player's maypoles reach them. */
+  altars?: Array<{ def: string; x: number; y: number }>;
   /** Scatter resource nodes (default true). Tests turn this off and place nodes by hand. */
   generateNodes?: boolean;
 }
@@ -297,17 +338,20 @@ export function createWorld(opts: CreateWorldOptions): World {
     events: [],
     layoutVersion: 0,
     ledger: null,
+    offerings: null,
+    completedAt: null,
   };
+  if (opts.players.length > 31) throw new Error('at most 31 players');
   const r = rng(opts.seed);
   const burrow = [...content.buildings.values()].find((b) => b.kind === 'burrow');
   if (!burrow) throw new Error('content has no burrow building');
   const towerRadius = [...content.buildings.values()].find((b) => b.kind === 'tower')?.radius ?? 7;
 
-  // Deal special goods to players in a seeded order.
-  const specials = content.specials.slice();
-  for (let i = specials.length - 1; i > 0; i--) {
+  // Deal gems to players in a seeded order.
+  const gems = content.gems.slice();
+  for (let i = gems.length - 1; i > 0; i--) {
     const j = r.int(i + 1);
-    [specials[i], specials[j]] = [specials[j]!, specials[i]!];
+    [gems[i], gems[j]] = [gems[j]!, gems[i]!];
   }
 
   opts.players.forEach((p, id) => {
@@ -315,8 +359,7 @@ export function createWorld(opts: CreateWorldOptions): World {
       id,
       money: content.src.rules.startingMoney,
       owned: {},
-      level: 0,
-      special: specials.length ? specials[id % specials.length]! : NONE,
+      gem: gems.length ? gems[id % gems.length]! : NONE,
       paidToday: 0,
       lastDayIncome: 0,
     });
@@ -326,6 +369,17 @@ export function createWorld(opts: CreateWorldOptions): World {
     addEntity(w, { def: burrow.id, kind: 'burrow', x: bx, y: by, rot: 0, owner: id, w0: burrow.w, h0: burrow.h, roles0: burrow.roles });
     claim(w, id, p.x, p.y, towerRadius);
   });
+
+  for (const a of opts.altars ?? []) {
+    const def = content.buildings.get(a.def);
+    if (def?.kind !== 'altar') throw new Error(`"${a.def}" is not an altar`);
+    const ax = a.x - Math.floor(def.w / 2);
+    const ay = a.y - Math.floor(def.h / 2);
+    if (!areaFree(w, ax, ay, def.w, def.h)) throw new Error(`altar does not fit at ${a.x},${a.y}`);
+    addEntity(w, { def: def.id, kind: 'altar', x: ax, y: ay, rot: 0, owner: NONE, w0: def.w, h0: def.h, roles0: def.roles });
+  }
+  // Keep nodes off the ring of tiles around altars too, where the delivery road goes.
+  const clearings = [...opts.players, ...(opts.altars ?? [])];
 
   // Nodes keep clear of the tiles right around each burrow, where the first roads go.
   if (opts.generateNodes ?? true) {
@@ -337,7 +391,7 @@ export function createWorld(opts: CreateWorldOptions): World {
           for (let tries = 0; tries < 50; tries++) {
             const x = p.x + r.int(towerRadius * 2 + 1) - towerRadius;
             const y = p.y + r.int(towerRadius * 2 + 1) - towerRadius;
-            if (areaFree(w, x, y, 1, 1) && w.owner[tileIndex(w, x, y)] !== NONE && !nearBurrow(w, opts.players, x, y, 2)) {
+            if (areaFree(w, x, y, 1, 1) && w.owner[tileIndex(w, x, y)] !== NONE && !nearBurrow(w, clearings, x, y, 2)) {
               placeNode(w, id, x, y);
               break;
             }
@@ -347,7 +401,7 @@ export function createWorld(opts: CreateWorldOptions): World {
       if (r.int(100) >= 3) continue;
       const x = i % w.width;
       const y = Math.floor(i / w.width);
-      if (areaFree(w, x, y, 1, 1) && !nearBurrow(w, opts.players, x, y, 2)) placeNode(w, nodeIds[r.int(nodeIds.length)]!, x, y);
+      if (areaFree(w, x, y, 1, 1) && !nearBurrow(w, clearings, x, y, 2)) placeNode(w, nodeIds[r.int(nodeIds.length)]!, x, y);
     }
   }
   return w;

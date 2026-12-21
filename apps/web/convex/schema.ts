@@ -15,6 +15,8 @@ export default defineSchema({
     hopMs: v.number(),
     /** Next command sequence number. Read and bumped by every submit, so commands are totally ordered. */
     nextSeq: v.number(),
+    /** Tick on which the last altar was filled, once the authoritative snapshot shows it. */
+    completedAt: v.optional(v.number()),
   }),
 
   /** A person sitting in one of a world's seats. Identified by a random session token kept in the browser. */

@@ -2,7 +2,7 @@ import type { CheckedContent } from '@groundhog/content';
 import { hashString } from './rng.ts';
 import { compile, NONE, tileIndex, type Entity, type Player, type Walker, type World } from './world.ts';
 
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;
 
 /** A JSON-safe copy of all world state except content and diagnostics. */
 export interface Snapshot {
@@ -17,6 +17,7 @@ export interface Snapshot {
   entities: Entity[];
   players: Player[];
   walkers: Walker[];
+  completedAt: number | null;
 }
 
 export function toSnapshot(w: World): Snapshot {
@@ -32,6 +33,7 @@ export function toSnapshot(w: World): Snapshot {
     entities: w.entities.filter((e): e is Entity => e !== undefined),
     players: w.players,
     walkers: w.walkers,
+    completedAt: w.completedAt,
   });
 }
 
@@ -54,6 +56,8 @@ export function fromSnapshot(content: CheckedContent, s: Snapshot): World {
     events: [],
     layoutVersion: 0,
     ledger: null,
+    offerings: null,
+    completedAt: snap.completedAt,
   };
   for (const e of snap.entities) {
     w.entities[e.id] = e;
@@ -80,7 +84,7 @@ export function periodicHash(w: World): number {
       owner: s.owner,
       entities: s.entities,
       walkers: s.walkers.map(({ id: _id, ...rest }) => rest),
-      players: s.players.map((p) => ({ owned: p.owned, level: p.level, special: p.special })),
+      players: s.players.map((p) => ({ owned: p.owned, gem: p.gem })),
     }),
   );
 }

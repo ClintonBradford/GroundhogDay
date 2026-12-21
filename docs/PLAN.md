@@ -99,6 +99,13 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
     - early structural rejection, if needed (see "As built" below);
     - the load test;
     - a cloud deployment (`node_modules/convex/docs/auth.md`).
+- **Core co-op loop (started):**
+  - buildable maypoles;
+  - frozen altars that end the world when filled;
+  - shared credit for goods made from several players' resources;
+  - gems;
+  - independent days; dead-end stops; act-on-arrival.
+- **Next:** hand-off buildings for trading across borders, shrines, and the first recipe tree tuned for altars.
 - Waiting on decisions: the open questions in `docs/RULES.md` §9.
 - **Dev setup:**
   - Node is pinned per-project through `devEngines`, so nothing is installed globally. Run everything through `pnpm`.
@@ -117,7 +124,7 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   1. walkers move, then drop off and pick up goods;
   2. workshops consume complete inputs;
   3. products appear for the next hop.
-- Content is data-driven: Zod schemas for materials, goods, recipes (with level variants) and buildings, plus a validator for cycles, unreachable goods and the value rule.
+- Content is data-driven: Zod schemas for materials, goods, recipes, altars and buildings, plus a validator for cycles, unreachable goods and the value rule.
 - Golden tests:
   - the same commands always produce the same hash;
   - replay from a snapshot matches a full run;
@@ -132,9 +139,10 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
 
 ### Phase 3: Content
 - Original recipe tree in `packages/content`, tuned to the recipedia statistics:
-  - 4 common materials, plus one special material per player from a pool of about 9;
+  - 4 common materials, plus one gem per player from a pool of about 9;
   - recipes with 1–5 inputs, chaining up to about 11 steps deep;
-  - a level variant of each recipe at levels 0, 5, 15 and 30.
+  - one fixed form per recipe (no mastery levels; RULES §6), with gem goods worth more than gem-free goods of the same depth;
+  - altar wants tuned so a world takes the intended time.
 - An in-game recipe browser (the "Burrowpedia") generated from the same data.
 - Balancing tools: a headless simulation runner that reports throughput.
 - Deferred: freeform workshops, which need their own prefix-free recipe tree (`docs/RULES.md` §5).

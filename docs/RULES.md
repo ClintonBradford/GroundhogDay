@@ -13,38 +13,41 @@ Where sources conflict, the newer one wins.
 
 ## 1. The core loop
 
-1. Each player clears frozen ground in a shared world, which reveals resource nodes.
+1. Each player clears frozen ground in a shared world by putting up maypoles, which reveals resource nodes.
 2. The player lays paths and places homes. Groundhogs come out of their homes each morning and walk the paths, following a fixed rule.
 3. Groundhogs pick up raw goods from nodes and carry them into workshops. A workshop turns its inputs into a more valuable good.
 4. Goods delivered to the player's burrow (the original's castle) are sold. Income is measured per day and paid out continuously (§2).
 5. Income buys more buildings, which cost more with each one built.
-6. Special deliveries to shrines and boss altars unlock world buffs and new building types.
-7. Players depend on each other, because some materials are unique to each player.
+6. Deliveries to frozen altars are the world's goal: once every altar has what it wants, the world is complete (§7).
+7. Players depend on each other, because each player digs up a unique gem (§6).
+8. **[D] Shared credit.** Every good remembers whose resources went into it: the territory its raw goods were harvested in, and the owners of the workshops it passed through. When it is sold, *each* of those players, and the owner of the burrow it is sold at, earns its full value. Nobody's share is split, which rewards collaborating on big goods.
 
 Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; you shape the routes and watch the machine run.
 
 ## 2. Time
 
 - **The day is the unit of play [W].** At dawn every resource node respawns and groundhogs leave their homes. At dusk they vanish, and a short night passes.
-- **Length:** a day is about 90 s, then a night of about 10 s, so about 36 days per real hour [W]. A world lasts 4 real days, about 3,450 in-game days [P].
+- **Length:** a day is about 90 s, then a night of about 10 s, so about 36 days per real hour [W]. **[D]** A world lasts until every altar is filled (§7), not a fixed time; the original's worlds lasted 4 real days [P].
 - **Ticks:** the simulation tick is one "hop". One day is 148 hops [W].
 - **Layout changes take effect at once.** New roads are walkable immediately, and a hole built during the day puts its groundhog out straight away. Demolishing a hole sends its groundhog home. The visible day just carries on with the new layout.
 - **Income comes from the reconciled day.** A day's income is the total sale value of what one *whole* day, from dawn, would sell with the layout as it stands now. It is shown as "+X per day" [W]. The partly built visible day does not set the income; it matches the reconciled day only from the next dawn.
   - It is paid out every 8 hops (about 5 s), each payment a prorated share of the full day and night cycle at the current layout's rate. A layout left unchanged for a whole cycle earns exactly one day's income. A layout finished late in the day earns only for the rest of that day.
   - Visible sales are for show and credit nothing themselves.
   - [D] Income is a pure function of the layout, so every client computes the same figure, and offline catch-up multiplies it with no simulation beyond one day.
-- **[D] Days are deterministic and repeat.** Each dawn resets nodes, walkers and workshop slots, and movement has no randomness. So a day with no new commands plays out exactly like the previous one, and like the reconciled day.
-  - The reconciled day always starts from a fresh dawn, so nothing carried over from earlier days affects income.
+- **[D] Days are independent.** Each dawn clears everything except what is built: walkers, workshop slots and products, and carried goods all go, and nodes restock. A day depends only on the built layout (buildings, roads, territory, and which altar wants are already filled). Movement has no randomness, so a day with no new commands plays out exactly like the previous one, and like the reconciled day.
+  - Only running totals carry over: money, and altar progress.
 
 ## 3. Walkers (groundhogs, and later carts)
 
-- **Route rule [W]:** at each step, go straight ahead. If there is no path ahead, turn right. If right is blocked, turn left. `[OPEN]` If all three are blocked, turn back (assumed).
+- **Route rule [W]:** at each step, go straight ahead. If there is no path ahead, turn right. If right is blocked, turn left.
+  - **[D] Groundhogs never turn back.** At a dead end they stop and stay put, so roads need loops to keep them moving.
 - **Path speed [W]:**
   - A stone path takes 1 hop per tile; a wood path takes 2.
   - Changing between path types costs 1 extra hop.
   - Example: stone, wood, stone takes 5 hops.
 - **Carrying [W]:**
   - A walker carries one good. (In the original, a later "hauler" walker carries two.)
+  - **[D] Walkers act only on arriving at a tile.** A walker that is standing still (at a dead end, or waiting behind another) never picks up or puts down.
   - An empty walker picks up the first good beside it, in priority order front, then right, then left.
   - A loaded walker puts its good down as soon as a valid receiver is beside it.
 - **Crossing [W]:** when walkers meet head-on, one hops over the other, stacking at most 2 high. Walkers going the same way do not overtake; the one behind waits. `[OPEN]` The exact queueing rule.
@@ -70,7 +73,7 @@ Costs rise linearly with each one built: the first costs C, then each next one c
 
 | Concept | Size | Notes |
 |---|---|---|
-| Heat tower | 1×1 | Melts snow and defines territory. Very expensive and steeply escalating. |
+| Maypole | 1×1 | **[D]** The original's fire tower. Built on your own ground, it melts the snow for 7 tiles around and claims any unclaimed tiles there. Escalating cost; cannot be demolished. |
 | Home | 1×1 | One groundhog comes out each morning. Later variants: a home with two groundhogs, and a "hauler" who carries two goods. |
 | Path, slow | 1×1 | Cheap, 2 hops per tile. |
 | Path, fast | 1×1 | Costs more, 1 hop per tile. |
@@ -112,10 +115,11 @@ Freeform will return as an optional per-workshop mode **with its own prefix-free
 ## 6. Recipes and value [R]
 
 - **Value rule:** a good's value = the sum of its input values × the recipe multiplier.
-- **Raw goods:** 4 common materials, plus 1 special material per player drawn from a pool of about 9.
-- **Diverse-specials rule:** a recipe that asks for N specials needs N *different* specials, so players must trade.
+- **Raw goods:** 4 common materials, plus 1 **gem** per player drawn from a pool of about 9. Each player's gem veins yield that player's gem.
+- **Diverse-gems rule:** a recipe that asks for N gems needs N *different* gems, so multi-gem goods need several players' input.
+- **[D] Gem goods are worth more.** Anything containing a gem must be worth more than every gem-free good of the same depth. The content validator enforces this.
 - **Size of the tree:** about 130 crafted goods, 2–5 inputs each, depth 1–11.
-- **Mastery levels:** each recipe has variants at levels 0, 5, 15 and 30. Higher levels have higher multipliers and change the input count.
+- **[D] No mastery levels.** Every recipe has one fixed form (the original's level variants are dropped).
 - **[D]** GroundhogDay's tree is original groundhog-themed content tuned to these statistics.
 - **Burrowpedia:** the in-game recipe browser, generated from the content data.
 
@@ -131,17 +135,33 @@ Freeform will return as an optional per-workshop mode **with its own prefix-free
 - **Minibosses [W, older version]:** small requests that gave money or totems as rewards. Superseded by shrines; not planned.
 - **Totems [W]:** 1×1 placeable modifiers, each with escalating cost. They affect nearby nodes or goods, for example +1 harvest per adjacent node, +30% value of a material and its products, or a bigger tower radius. One kind suppresses nearby nodes, which is useful for path planning.
 
+- **[D] Altars as built:**
+  - Altars are placed when the world is made, in the frozen land between players (on the torus there are two such points per pair of neighbours).
+  - An altar is melted once its centre tile is claimed, by any player's maypole. Frozen altars take nothing.
+  - Groundhogs passing a melted altar leave any good it still wants, whoever they belong to. Progress is shared.
+  - Like income, deliveries count from the reconciled day, credited in instalments. A want that fills stops accepting that good.
+  - Some altars need goods with several players' gems (the original's "heirs").
+  - **When every altar is filled, the world is complete.** It can still be visited but no longer changed.
+- Shrines and totems are not built yet.
+
 ## 8. Multiplayer shape
 
 - Up to 8 players share one world for 4 real days [P].
-- Cooperation comes from two sources:
-  - specials that only other players have;
+- Cooperation comes from three sources:
+  - gems that only other players have;
+  - shared credit for goods made together (§1);
   - shared goals: altars and world-wide shrines.
 - Players hand goods across territory borders using hand-off buildings, rails and fling pairs.
 
 ## 9. Open questions
-- What drives mastery level: player level, how often a recipe has been crafted, or world progression?
 - Freeform mode: design a prefix-free recipe tree (deferred; section 5).
-- How a walker turns back, and the exact queueing rule.
-- Whether goods carry over between days.
-- Retheme names for each concept, and the art direction.
+- The exact queueing rule for walkers waiting behind each other.
+- Retheme names for the remaining concepts (shrines, totems, hand-offs, rail).
+
+Settled: no mastery levels; days are independent; walkers never turn back and act only on arrival; maypoles for expansion; gems; altars; art direction (§10).
+
+## 10. Art direction [D]
+
+- Simple, friendly, cartoonish line art in a 3D isometric view.
+- Flat colour fills with a dark ink outline (currently `INK` in `apps/web/src/game/palette.ts`), rounded shapes, and a soft palette: snow, spring grass, warm browns.
+- The current drawings are placeholders in this style, drawn from code; the art pass replaces them.

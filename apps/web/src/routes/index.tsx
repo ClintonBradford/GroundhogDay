@@ -90,6 +90,7 @@ function Lobby() {
                   {w.name}
                 </Link>{' '}
                 <span className="muted">
+                  {w.complete ? '✔ complete · ' : ''}
                   {w.players.length}/{w.seats} · {w.players.join(', ') || 'empty'}
                 </span>
               </li>

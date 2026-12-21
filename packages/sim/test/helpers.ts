@@ -21,8 +21,17 @@ export function row(y: number, x0: number, x1: number): Array<[number, number]> 
   return out;
 }
 
-export function addWalker(w: World, x: number, y: number, dir: Dir, carry: string | null = null) {
-  const k = { id: w.nextWalkerId++, x, y, dir, cd: 0, carry: carry ? w.content.goodIndex.get(carry)! : NONE, home: NONE };
+/** A walker placed by hand. `carryBy` is the contributor bitmask of what it carries (default: player 0). */
+/** The tiles of a rectangular loop from (x0, y0) to (x1, y1) inclusive (coordinates may run past the edge). */
+export function ring(x0: number, y0: number, x1: number, y1: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let x = x0; x <= x1; x++) out.push([x, y0], [x, y1]);
+  for (let y = y0 + 1; y < y1; y++) out.push([x0, y], [x1, y]);
+  return out;
+}
+
+export function addWalker(w: World, x: number, y: number, dir: Dir, carry: string | null = null, carryBy = 1) {
+  const k = { id: w.nextWalkerId++, x, y, dir, cd: 0, carry: carry ? w.content.goodIndex.get(carry)! : NONE, carryBy: carry ? carryBy : 0, home: NONE };
   w.walkers.push(k);
   return k;
 }

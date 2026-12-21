@@ -30,7 +30,15 @@ export class LocalGame implements GameSource {
 
   constructor(seed = Date.now() % 100000) {
     this.content = checkContent(starterContent);
-    this.world = createWorld({ content: this.content, width: 48, height: 48, seed, players: [{ x: 24, y: 24 }] });
+    // One altar 18 tiles north of the burrow: two maypoles' worth of melting away.
+    this.world = createWorld({
+      content: this.content,
+      width: 48,
+      height: 48,
+      seed,
+      players: [{ x: 24, y: 24 }],
+      altars: [{ def: 'frost_altar', x: 24, y: 6 }],
+    });
     this.hopMs = CYCLE_MS / cycleLength(this.world);
   }
 

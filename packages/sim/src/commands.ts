@@ -42,7 +42,8 @@ export type RejectReason =
   | 'not_yours'
   | 'cannot_demolish'
   | 'not_a_workshop'
-  | 'recipe_too_large';
+  | 'recipe_too_large'
+  | 'world_complete';
 
 export type CommandResult = { ok: true } | { ok: false; reason: RejectReason };
 
@@ -75,6 +76,8 @@ export function applyCommand(w: World, cmd: Command): CommandResult {
 function apply(w: World, cmd: Command): CommandResult {
   const p = w.players[cmd.player];
   if (!p) return { ok: false, reason: 'unknown_player' };
+  // A world ends when its last altar is filled (RULES §7); after that it can be visited but not changed.
+  if (w.completedAt !== null) return { ok: false, reason: 'world_complete' };
   const c = w.content;
 
   switch (cmd.type) {
@@ -126,7 +129,8 @@ function apply(w: World, cmd: Command): CommandResult {
       const e = w.entities[cmd.id];
       if (!e) return { ok: false, reason: 'not_found' };
       if (e.owner !== p.id) return { ok: false, reason: 'not_yours' };
-      if (e.kind === 'burrow' || e.kind === 'tower' || e.kind === 'node') return { ok: false, reason: 'cannot_demolish' };
+      // Maypoles stay: their melted ground may already hold other buildings and roads.
+      if (e.kind === 'burrow' || e.kind === 'tower' || e.kind === 'node' || e.kind === 'altar') return { ok: false, reason: 'cannot_demolish' };
       removeEntity(w, e);
       if (e.kind === 'home') w.walkers = w.walkers.filter((k) => k.home !== e.id);
       p.owned[e.def] = Math.max(0, (p.owned[e.def] ?? 0) - 1);
@@ -141,11 +145,12 @@ function apply(w: World, cmd: Command): CommandResult {
       if (cmd.recipe !== null) {
         const recipe = c.recipes.get(cmd.recipe);
         if (!recipe) return { ok: false, reason: 'unknown_recipe' };
-        if (recipe.variants.some((v) => v.inputs.length > e.slots.length)) return { ok: false, reason: 'recipe_too_large' };
+        if (recipe.inputs.length > e.slots.length) return { ok: false, reason: 'recipe_too_large' };
       }
       if (cmd.recipe === e.recipe) return { ok: false, reason: 'no_change' };
       e.recipe = cmd.recipe;
       e.slots.fill(NONE);
+      e.slotBy.fill(0);
       return { ok: true };
     }
   }

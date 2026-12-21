@@ -3,39 +3,34 @@ import { z } from 'zod';
 /** Lower-snake identifiers, shared by goods, recipes, buildings, paths and nodes. */
 export const Id = z.string().regex(/^[a-z][a-z0-9_]*$/);
 
-/** Recipe input token meaning "any special good"; N of them in one recipe must be N different specials. */
-export const ANY_SPECIAL = '@special';
+/** Recipe input token meaning "any gem"; N of them in one recipe must be N different gems. */
+export const ANY_GEM = '@gem';
 
 export const Good = z.object({
   id: Id,
   name: z.string(),
   description: z.string().default(''),
-  /** common: harvested by everyone. special: one per player (the original's gems). crafted: made in workshops. */
-  kind: z.enum(['common', 'special', 'crafted']),
+  /** common: harvested by everyone. gem: one per player (dug from veins). crafted: made in workshops. */
+  kind: z.enum(['common', 'gem', 'crafted']),
   /** Sale value for raw goods. Crafted values are derived from recipes. */
   value: z.number().int().positive().optional(),
 });
 
-export const RecipeVariant = z.object({
-  /** The variant applies from this mastery level up (recipedia levels: 0, 5, 15, 30). */
-  minLevel: z.number().int().min(0),
-  inputs: z.array(z.union([Id, z.literal(ANY_SPECIAL)])).min(1).max(5),
-  /** Value multiplier in percent; integers keep the simulation float-free. */
-  multiplierPct: z.number().int().positive(),
-});
-
+/** One recipe per crafted good. There are no mastery levels or alternative variants. */
 export const Recipe = z.object({
   id: Id,
   output: Id,
-  variants: z.array(RecipeVariant).min(1),
+  inputs: z.array(z.union([Id, z.literal(ANY_GEM)])).min(1).max(5),
+  /** Value multiplier in percent; integers keep the simulation float-free. */
+  multiplierPct: z.number().int().positive(),
 });
 
 /**
  * Footprint roles, row-major for rotation 0:
  * solid: blocks movement, no interaction. in: workshop input slot. out: workshop output tile.
- * sell: accepts any good for sale. spawn: where walkers appear.
+ * sell: accepts any good for sale. spawn: where walkers appear. offer: an altar tile that takes wanted goods.
  */
-export const TileRole = z.enum(['solid', 'in', 'out', 'sell', 'spawn']);
+export const TileRole = z.enum(['solid', 'in', 'out', 'sell', 'spawn', 'offer']);
 
 export const Cost = z.object({
   /** Cost of the first one. */
@@ -47,7 +42,8 @@ export const Cost = z.object({
 export const BuildingDef = z.object({
   id: Id,
   name: z.string(),
-  kind: z.enum(['home', 'workshop', 'burrow', 'tower']),
+  /** tower: a maypole, which melts (claims) the ground around it. altar: placed by the world, never bought. */
+  kind: z.enum(['home', 'workshop', 'burrow', 'tower', 'altar']),
   w: z.number().int().min(1).max(5),
   h: z.number().int().min(1).max(5),
   roles: z.array(TileRole),
@@ -57,6 +53,10 @@ export const BuildingDef = z.object({
   walkers: z.number().int().min(0).default(0),
   /** Territory radius in tiles (towers). */
   radius: z.number().int().min(0).default(0),
+  /** Goods an altar wants delivered, and how many of each. */
+  wants: z.array(z.object({ good: Id, count: z.number().int().min(1) })).default([]),
+  /** Players whose different gems an altar's wants need, for choosing altars that suit a world. */
+  heirs: z.number().int().min(1).default(1),
 });
 
 export const PathDef = z.object({
@@ -70,8 +70,8 @@ export const PathDef = z.object({
 export const NodeDef = z.object({
   id: Id,
   name: z.string(),
-  /** The good harvested, or ANY_SPECIAL for veins that yield the territory owner's special good. */
-  good: z.union([Id, z.literal(ANY_SPECIAL)]),
+  /** The good harvested, or ANY_GEM for veins that yield the territory owner's gem good. */
+  good: z.union([Id, z.literal(ANY_GEM)]),
   /** Goods available per day; restocked at dawn. */
   yield: z.number().int().min(1),
 });
@@ -83,12 +83,11 @@ export const Rules = z.object({
   speedupPenaltyHops: z.number().int().min(0),
   /** Most walkers that can share a tile (they hop on top of each other). */
   maxStack: z.number().int().min(1),
-  clearWorkshopsAtDawn: z.boolean(),
   /** Income is paid out every this many hops, prorated from the reconciled day. */
   payoutHops: z.number().int().positive(),
   startingMoney: z.number().int().min(0),
-  /** Value used for an ANY_SPECIAL recipe input when deriving crafted values. */
-  specialInputValue: z.number().int().positive(),
+  /** Value used for an ANY_GEM recipe input when deriving crafted values. */
+  gemInputValue: z.number().int().positive(),
 });
 
 export const Content = z.object({
@@ -101,7 +100,6 @@ export const Content = z.object({
 });
 
 export type Good = z.infer<typeof Good>;
-export type RecipeVariant = z.infer<typeof RecipeVariant>;
 export type Recipe = z.infer<typeof Recipe>;
 export type TileRole = z.infer<typeof TileRole>;
 export type Cost = z.infer<typeof Cost>;

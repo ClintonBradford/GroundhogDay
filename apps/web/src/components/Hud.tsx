@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
-import { ANY_SPECIAL, variantAt } from '@groundhog/content';
-import { NONE, projectedIncome, type Dir } from '@groundhog/sim';
+import { ANY_GEM } from '@groundhog/content';
+import { altarMelted, NONE, projectedIncome, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { GameSource } from '#/game/source.ts';
 import { goodColour } from '#/game/palette.ts';
 import { sameTool, TOOLS, type Tool } from '#/game/tools.ts';
@@ -71,6 +71,7 @@ export function Hud({ game, tool, onTool, rot, onRotate, selected, onSelect }: P
             ))}
           </div>
         )}
+        <Altars w={w} />
         {game.status && <div className="panel status">{game.status}</div>}
         <button className="panel" onClick={() => setPedia(true)}>
           📖 Burrowpedia
@@ -96,10 +97,19 @@ export function Hud({ game, tool, onTool, rot, onRotate, selected, onSelect }: P
       {recent.length > 0 && (
         <div className="toasts">
           {recent.map((e, i) => (
-            <div key={`${e.tick}-${i}`} className="toast">
-              Couldn't {e.command}: {e.reason.replaceAll('_', ' ')}
+            <div key={`${e.tick}-${i}`} className={e.kind === 'rejected' ? 'toast' : 'toast good'}>
+              {describe(w, e)}
             </div>
           ))}
+        </div>
+      )}
+
+      {w.completedAt !== null && (
+        <div className="banner panel">
+          <strong>🎉 Every altar is filled!</strong>
+          <div>
+            This world is complete after {Math.floor(w.completedAt / cycle) + 1} days. You can still look around, but nothing more can be built.
+          </div>
         </div>
       )}
 
@@ -111,6 +121,56 @@ export function Hud({ game, tool, onTool, rot, onRotate, selected, onSelect }: P
   );
 }
 
+function describe(w: World, e: SimEvent) {
+  switch (e.kind) {
+    case 'rejected':
+      return `Couldn't ${e.command}: ${e.reason.replaceAll('_', ' ')}`;
+    case 'altar_filled':
+      return `${w.content.buildings.get(w.entities[e.altar]!.def)!.name} is filled!`;
+    case 'world_complete':
+      return 'The last altar is filled!';
+  }
+}
+
+/** One line per want: good name and delivered / count. */
+function AltarWants({ w, e }: { w: World; e: Entity }) {
+  const wants = w.content.buildings.get(e.def)!.wants;
+  return (
+    <ul className="wants">
+      {wants.map((want, i) => (
+        <li key={want.good} className={e.delivered[i]! >= want.count ? 'done' : ''}>
+          <span className="dot" style={{ background: hex(goodColour(want.good)) }} /> {w.content.src.goods.find((g) => g.id === want.good)!.name}{' '}
+          {e.delivered[i]}/{want.count}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Overall progress towards finishing the world: every altar filled. */
+function Altars({ w }: { w: World }) {
+  const altars = w.entities.filter((e): e is Entity => e?.kind === 'altar');
+  if (!altars.length) return null;
+  let got = 0;
+  let need = 0;
+  for (const e of altars)
+    w.content.buildings.get(e.def)!.wants.forEach((want, i) => {
+      got += Math.min(want.count, e.delivered[i]!);
+      need += want.count;
+    });
+  const melted = altars.filter((e) => altarMelted(w, e)).length;
+  return (
+    <div className="panel" title="Deliver what every altar wants to finish the world">
+      <strong>
+        🗿 {got}/{need} offerings
+      </strong>
+      <div className="muted">
+        {melted}/{altars.length} altars melted
+      </div>
+    </div>
+  );
+}
+
 function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClose: () => void }) {
   const w = game.world;
   const e = w.entities[id]!;
@@ -118,8 +178,8 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
   const name = (goodIdx: number) => c.src.goods[goodIdx]!.name;
   const title = e.kind === 'node' ? c.nodes.get(e.def)!.name : c.buildings.get(e.def)!.name;
   const mine = e.owner === game.player;
-  const level = w.players[game.player]!.level;
-  const recipes = c.src.recipes.filter((r) => r.variants.every((v) => v.inputs.length <= e.slots.length));
+  const recipes = c.src.recipes.filter((r) => r.inputs.length <= e.slots.length);
+  const def = e.kind === 'node' ? null : c.buildings.get(e.def)!;
 
   return (
     <div className="inspector panel">
@@ -136,6 +196,17 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
       )}
       {e.kind === 'home' && <p>{c.buildings.get(e.def)!.walkers} groundhog(s) come out of here each morning.</p>}
       {e.kind === 'burrow' && <p>Groundhogs sell any good they drop here.</p>}
+      {e.kind === 'tower' && <p>Keeps the snow melted for {def!.radius} tiles around.</p>}
+      {e.kind === 'altar' && (
+        <>
+          <p>
+            {altarMelted(w, e)
+              ? 'Groundhogs passing by leave anything it still wants.'
+              : 'Frozen. Put up maypoles until their melted ground reaches it.'}
+          </p>
+          <AltarWants w={w} e={e} />
+        </>
+      )}
       {e.kind === 'workshop' && (
         <>
           <label className="field">
@@ -156,8 +227,9 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
           {e.recipe && (
             <p className="muted">
               Needs:{' '}
-              {variantAt(c.recipes.get(e.recipe)!, level)
-                .inputs.map((i) => (i === ANY_SPECIAL ? 'any special' : c.src.goods.find((g) => g.id === i)!.name))
+              {c.recipes
+                .get(e.recipe)!
+                .inputs.map((i) => (i === ANY_GEM ? 'any gem' : c.src.goods.find((g) => g.id === i)!.name))
                 .join(' + ')}
             </p>
           )}
