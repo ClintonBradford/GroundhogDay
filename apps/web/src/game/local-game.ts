@@ -1,28 +1,28 @@
 import { checkContent, starterContent, type CheckedContent } from '@groundhog/content';
 import { createWorld, cycleLength, step, type Command, type Scheduled, type World } from '@groundhog/sim';
+import type { GameSource } from './source.ts';
 
 /** Real time for one in-game day plus night (RULES §2: about 100 s). */
 const CYCLE_MS = 100_000;
 
 /**
- * Single-player game: owns a World, steps it on a fixed clock and records every command in a log,
- * exactly as a multiplayer client will replay the server's log.
+ * Single-player practice game: owns a World, steps it on a local clock (which can be paused or sped up)
+ * and records every command in a log, exactly as a multiplayer client replays the server's log.
  */
-export class LocalGame {
+export class LocalGame implements GameSource {
   readonly content: CheckedContent;
   readonly world: World;
   readonly log: Scheduled[] = [];
   readonly hopMs: number;
+  readonly player = 0;
+  readonly canChangeSpeed = true;
+  readonly status = null;
   /** 0 pauses; 1 is real time. */
   speed = 1;
   /** Commands waiting for the next hop, shown as ghosts until then. */
   pending: Command[] = [];
-  /** performance.now() of the most recent hop. */
   lastHopAt = 0;
-  /** Bumped on every change, for React subscriptions. */
-  version = 0;
-  /** Bumped when paths, territory or buildings change, so the renderer knows to redraw the ground. */
-  structureVersion = 0;
+  private version = 0;
   private seq = 0;
   private accumulated = 0;
   private lastFrameAt: number | null = null;
@@ -34,8 +34,6 @@ export class LocalGame {
     this.hopMs = CYCLE_MS / cycleLength(this.world);
   }
 
-  readonly player = 0;
-
   setSpeed(speed: number) {
     this.speed = speed;
     this.emit();
@@ -46,7 +44,6 @@ export class LocalGame {
     this.emit();
   }
 
-  /** Advance the clock; call once per animation frame. */
   update(now: number) {
     if (this.lastFrameAt === null) {
       this.lastFrameAt = now;
@@ -65,19 +62,12 @@ export class LocalGame {
     if (this.speed === 0 && this.pending.length) this.hop(now);
   }
 
-  /** Fraction of the current hop elapsed, for smooth animation. */
-  hopProgress(now: number) {
-    return this.speed === 0 ? 1 : Math.min(1, (now - this.lastHopAt) / (this.hopMs / this.speed));
-  }
-
   private hop(now: number) {
     const cmds = this.pending;
     this.pending = [];
     for (const cmd of cmds) this.log.push({ tick: this.world.tick, seq: this.seq++, cmd });
-    const eventsBefore = this.world.events.length;
     step(this.world, cmds);
     this.lastHopAt = now;
-    if (cmds.length > this.world.events.length - eventsBefore) this.structureVersion++;
     this.emit();
   }
 
@@ -87,6 +77,10 @@ export class LocalGame {
   };
 
   getVersion = () => this.version;
+
+  destroy() {
+    this.listeners.clear();
+  }
 
   private emit() {
     this.version++;

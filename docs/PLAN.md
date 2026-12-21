@@ -46,6 +46,12 @@ Players' actions can conflict, for example two players claiming the same region 
    - Presence shows other players' cursors and selections.
    - While a player drags out a path or a claim, they hold a short lease on those tiles. Other players see the tiles as reserved, so most collisions never happen.
 
+**As built (Phase 4 MVP).**
+- The server only authenticates the seat, assigns the tick (the server clock plus a 300 ms input delay, plus 1) and the sequence number (a per-world counter), and stores the command.
+- All validity checks, including conflicting claims on the same tiles, happen in the simulation when the command takes effect (point 4). The command with the lower sequence number wins, and every client computes the same verdict.
+- The chunked structural tables in point 2 are therefore not built yet. They would only add earlier feedback and anti-griefing, and can be added if the load test or play shows a need.
+- Tile leases are also not built yet.
+
 **Performance to be measured later.** Several choices above are provisional until they can be benchmarked:
 - chunk size, which trades contention against how much each transaction reads;
 - a per-world sequence counter, which serializes every command, against alternatives such as per-chunk sequences or ordering by commit time;
@@ -70,15 +76,32 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
 
 ## Status
 - Done:
-  - Phase 0 draft: the research and `docs/RULES.md`.
-  - Phase 1 core: `packages/content` (schemas, validator, small original starter set) and `packages/sim`. The simulation covers walkers, path timing, harvesting, selling, set-recipe workshops, the day cycle, commands, snapshots and hashes. 16 simulation tests and 4 content tests pass.
-  - Phase 2 first playable: `apps/web` (TanStack Start + Pixi). It has an isometric map, build tools, groundhogs that walk and hop, a HUD (day arc, money, speed), a workshop inspector and the Burrowpedia. `pnpm smoke` drives it in Edge and saves screenshots.
+  - **Phase 0 draft:** the research and `docs/RULES.md`.
+  - **Phase 1 core:**
+    - `packages/content`: schemas, validator and a small original starter set.
+    - `packages/sim`: walkers, path timing, harvesting, set-recipe workshops, the day cycle, reconciled-day income paid out continuously, commands, snapshots, hashes, and `fastForward` for unchanged layouts.
+  - **Phase 2 first playable:** `apps/web` (TanStack Start + Pixi).
+    - `/practice` is a private world with pause and fast-forward.
+    - It has build tools, hopping groundhogs, a HUD, a workshop inspector and the Burrowpedia.
+  - **Phase 4 MVP:** Convex on a local deployment, with no account needed. Covers worlds, seats, the ordered command log, scheduled authoritative snapshots, and the lobby at `/`.
+    - `NetGame` (`/w/$worldId`) replays the log on the server clock, with checkpoints, rollback for late commands, and resync when a snapshot hash differs.
+- Tests:
+  - 22 simulation and 4 content tests.
+  - `pnpm smoke`: practice in Edge.
+  - `pnpm smoke:mp`: two browsers share a world, agree on state hashes, and match the server's snapshot after a reload.
 - Next:
-  - Phase 2 polish: path-drag preview and undo; clearer feedback that new holes only send out groundhogs at dawn; draw walkers and buildings in depth order.
-  - Phase 3: the full original recipe tree.
-  - Phase 4: Convex. It needs a Convex account and `npx convex dev` login from the user.
+  - **Phase 2 polish:** path-drag preview and undo; draw walkers and buildings in depth order; show other players' names and presence.
+  - **Phase 3:** the full original recipe tree.
+  - **Phase 4 remainder:**
+    - auth to replace browser session tokens;
+    - spectators and leaving a seat;
+    - early structural rejection, if needed (see "As built" below);
+    - the load test;
+    - a cloud deployment (`node_modules/convex/docs/auth.md`).
 - Waiting on decisions: the open questions in `docs/RULES.md` §9.
-- Dev setup: Node is pinned per-project through `devEngines`, so nothing is installed globally. Run commands through `pnpm` (`pnpm dev`, `pnpm test`, `pnpm typecheck`, `pnpm smoke`).
+- **Dev setup:**
+  - Node is pinned per-project through `devEngines`, so nothing is installed globally. Run everything through `pnpm`.
+  - `pnpm dev` starts the local Convex backend and Vite together at http://localhost:3000. `pnpm test`, `pnpm typecheck`, `pnpm smoke` and `pnpm smoke:mp` (with `pnpm dev` running) do what they say.
 
 ## Phases
 

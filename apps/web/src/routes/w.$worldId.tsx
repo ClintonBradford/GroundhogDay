@@ -1,0 +1,29 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { useConvex } from 'convex/react';
+import { Game } from '#/components/Game.tsx';
+import { playerName, sessionId } from '#/game/session.ts';
+import { api } from '../../convex/_generated/api';
+import type { Id } from '../../convex/_generated/dataModel';
+
+export const Route = createFileRoute('/w/$worldId')({ component: SharedWorld });
+
+/** A shared world: take (or retake) a seat, load the latest snapshot and follow the command log. */
+function SharedWorld() {
+  const { worldId } = Route.useParams();
+  const convex = useConvex();
+  return (
+    <Game
+      load={async () => {
+        const id = worldId as Id<'worlds'>;
+        const session = sessionId();
+        const seat = await convex.mutation(api.worlds.join, { worldId: id, sessionId: session, name: playerName() });
+        const world = await convex.query(api.worlds.get, { worldId: id });
+        const snapshot = await convex.query(api.snapshots.latest, { worldId: id });
+        if (!world || !snapshot) throw new Error('No such world');
+        const { NetGame, measureClockOffset } = await import('#/game/net-game.ts');
+        const clockOffset = await measureClockOffset(convex);
+        return new NetGame({ client: convex, worldId: id, sessionId: session, seat, world, snapshot, clockOffset });
+      }}
+    />
+  );
+}

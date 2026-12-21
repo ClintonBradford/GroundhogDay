@@ -224,3 +224,46 @@ kbd {
   border-radius: 50%;
   vertical-align: middle;
 }
+
+.lobby {
+  max-width: 640px;
+  margin: 40px auto;
+  padding: 0 16px;
+  display: grid;
+  gap: 12px;
+  height: 100%;
+  overflow: auto;
+}
+
+.lobby h1 {
+  margin: 0;
+}
+
+.lobby h2 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+}
+
+.lobby input,
+.lobby select {
+  font: inherit;
+}
+
+.button {
+  display: inline-block;
+  background: #8b5a2b;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 14px;
+  text-decoration: none;
+}
+
+.worlds {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.status {
+  align-self: center;
+}

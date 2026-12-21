@@ -1,0 +1,278 @@
+import { checkContent, starterContent, type CheckedContent } from '@groundhog/content';
+import {
+  advance,
+  cycleLength,
+  fastForward,
+  fromSnapshot,
+  hashString,
+  toSnapshot,
+  type Command,
+  type Scheduled,
+  type Snapshot,
+  type World,
+} from '@groundhog/sim';
+import type { ConvexReactClient } from 'convex/react';
+import { api } from '../../convex/_generated/api';
+import type { Id } from '../../convex/_generated/dataModel';
+import type { GameSource } from './source.ts';
+
+/** Local checkpoints for rollback: one every this many hops, and at every cycle boundary. */
+const CHECKPOINT_EVERY = 16;
+const KEEP_CHECKPOINTS = 80;
+/** Must match convex/commands.ts PAGE: a full page means there may be more, so re-subscribe further on. */
+const COMMAND_PAGE = 256;
+/** Most hops simulated in one frame before yielding (catching up after a background tab). */
+const FRAME_BUDGET_HOPS = 20_000;
+
+interface Checkpoint {
+  tick: number;
+  snap: Snapshot;
+}
+
+export interface NetGameInit {
+  client: ConvexReactClient;
+  worldId: Id<'worlds'>;
+  sessionId: string;
+  seat: number;
+  world: { name: string; startedAt: number; hopMs: number };
+  snapshot: { tick: number; hash: number; data: string };
+  /** Server clock minus local clock, in ms. */
+  clockOffset: number;
+}
+
+/**
+ * Follows a shared world: replays the server's command log on the server's clock.
+ *
+ * - Commands are sent to the server, which gives each a tick slightly in the future and a sequence number.
+ *   They show as ghosts until they come back in the log.
+ * - A command that arrives for a tick already simulated triggers a rollback to the latest local checkpoint
+ *   at or before it, then a replay.
+ * - Each server snapshot's hash is compared with the local state at that tick; a mismatch resyncs from it.
+ */
+export class NetGame implements GameSource {
+  readonly content: CheckedContent = checkContent(starterContent);
+  world: World;
+  readonly player: number;
+  readonly hopMs: number;
+  readonly speed = 1;
+  readonly canChangeSpeed = false;
+  lastHopAt = 0;
+  private log: Scheduled[] = [];
+  private seen = new Set<number>();
+  private submissions: Array<{ cmd: Command; seq: number | null }> = [];
+  private checkpoints: Checkpoint[] = [];
+  private stopCommands: (() => void) | null = null;
+  private stopSnapshots: (() => void) | null = null;
+  private listeners = new Set<() => void>();
+  private version = 0;
+  private resyncs = 0;
+  private rollbacks = 0;
+  private notice: string | null = null;
+
+  constructor(private init: NetGameInit) {
+    this.player = init.seat;
+    this.hopMs = init.world.hopMs;
+    this.world = fromSnapshot(this.content, JSON.parse(init.snapshot.data));
+    this.saveCheckpoint();
+    this.watchCommands(init.snapshot.tick);
+    this.watchSnapshots();
+  }
+
+  get pending(): readonly Command[] {
+    return this.submissions.map((s) => s.cmd);
+  }
+
+  get status() {
+    const parts = [`${this.init.world.name} · seat ${this.player + 1}`];
+    if (this.rollbacks) parts.push(`${this.rollbacks} rollback${this.rollbacks > 1 ? 's' : ''}`);
+    if (this.resyncs) parts.push(`${this.resyncs} resync${this.resyncs > 1 ? 's' : ''}`);
+    if (this.notice) parts.push(this.notice);
+    return parts.join(' · ');
+  }
+
+  /** The world tick the server clock says it is now. */
+  private serverTick() {
+    return Math.floor((Date.now() + this.init.clockOffset - this.init.world.startedAt) / this.hopMs);
+  }
+
+  setSpeed() {}
+
+  submit(cmd: Command) {
+    const entry = { cmd, seq: null as number | null };
+    this.submissions.push(entry);
+    this.emit();
+    const { player: _player, ...args } = cmd;
+    this.init.client
+      .mutation(api.commands.submit, { worldId: this.init.worldId, sessionId: this.init.sessionId, cmd: args })
+      .then(({ seq }) => {
+        entry.seq = seq;
+        if (this.seen.has(seq)) this.dropSubmission(entry);
+      })
+      .catch((e: unknown) => {
+        this.notice = `send failed: ${e instanceof Error ? e.message : String(e)}`;
+        this.dropSubmission(entry);
+      });
+  }
+
+  private dropSubmission(entry: { seq: number | null }) {
+    this.submissions = this.submissions.filter((s) => s !== entry);
+    this.emit();
+  }
+
+  update(now: number) {
+    const target = this.serverTick();
+    if (target <= this.world.tick) return;
+    this.advanceTo(target);
+    const intoHop = (Date.now() + this.init.clockOffset - this.init.world.startedAt) % this.hopMs;
+    this.lastHopAt = now - intoHop;
+    this.emit();
+  }
+
+  private advanceTo(target: number) {
+    const w0 = this.world.tick;
+    const cycle = cycleLength(this.world);
+    while (this.world.tick < target && this.world.tick - w0 < FRAME_BUDGET_HOPS) {
+      const t = this.world.tick;
+      // Long quiet stretches (rejoining, a backgrounded tab) are fast-forwarded by whole days.
+      const quietUntil = this.nextCommandTick(t);
+      if (target - t > 2 * cycle && quietUntil > t + 2 * cycle) {
+        const to = Math.min(target, quietUntil);
+        fastForward(this.world, to - (to % cycle));
+        this.saveCheckpoint();
+        continue;
+      }
+      const nextCheckpoint = Math.min((Math.floor(t / CHECKPOINT_EVERY) + 1) * CHECKPOINT_EVERY, (Math.floor(t / cycle) + 1) * cycle);
+      advance(this.world, this.log, Math.min(target, nextCheckpoint));
+      if (this.world.tick % CHECKPOINT_EVERY === 0 || this.world.tick % cycle === 0) this.saveCheckpoint();
+    }
+  }
+
+  private nextCommandTick(from: number) {
+    for (const c of this.log) if (c.tick >= from) return c.tick;
+    return Infinity;
+  }
+
+  private saveCheckpoint() {
+    const tick = this.world.tick;
+    if (this.checkpoints.at(-1)?.tick === tick) return;
+    this.checkpoints.push({ tick, snap: toSnapshot(this.world) });
+    if (this.checkpoints.length > KEEP_CHECKPOINTS) this.checkpoints.shift();
+  }
+
+  private watchCommands(fromTick: number) {
+    this.stopCommands?.();
+    const watch = this.init.client.watchQuery(api.commands.fromTick, { worldId: this.init.worldId, fromTick });
+    const onUpdate = () => {
+      let rows;
+      try {
+        rows = watch.localQueryResult();
+      } catch (e) {
+        this.notice = `commands: ${e instanceof Error ? e.message : String(e)}`;
+        return;
+      }
+      if (rows) this.receive(rows);
+    };
+    this.stopCommands = watch.onUpdate(onUpdate);
+    onUpdate();
+  }
+
+  private receive(rows: Array<{ tick: number; seq: number; cmd: Command }>) {
+    let earliestLate = Infinity;
+    let added = false;
+    for (const r of rows) {
+      if (this.seen.has(r.seq)) continue;
+      this.seen.add(r.seq);
+      this.log.push(r);
+      added = true;
+      if (r.tick < this.world.tick) earliestLate = Math.min(earliestLate, r.tick);
+      const mine = this.submissions.find((s) => s.seq === r.seq);
+      if (mine) this.dropSubmission(mine);
+    }
+    if (!added) return;
+    this.log.sort((a, b) => a.tick - b.tick || a.seq - b.seq);
+    if (earliestLate < Infinity) this.rollback(earliestLate);
+    if (rows.length >= COMMAND_PAGE) this.watchCommands(rows[rows.length - 1]!.tick);
+    this.emit();
+  }
+
+  /** Rewind to the latest checkpoint at or before `tick` and replay to where we were. */
+  private rollback(tick: number) {
+    const cp = [...this.checkpoints].reverse().find((c) => c.tick <= tick);
+    if (!cp) {
+      this.notice = 'command too old to replay; reload to resync';
+      return;
+    }
+    const resumeAt = this.world.tick;
+    this.world = fromSnapshot(this.content, cp.snap);
+    this.checkpoints = this.checkpoints.filter((c) => c.tick <= cp.tick);
+    this.rollbacks++;
+    this.advanceTo(resumeAt);
+  }
+
+  private watchSnapshots() {
+    const watch = this.init.client.watchQuery(api.snapshots.latest, { worldId: this.init.worldId });
+    this.stopSnapshots = watch.onUpdate(() => {
+      let snap;
+      try {
+        snap = watch.localQueryResult();
+      } catch {
+        return;
+      }
+      if (snap) this.check(snap);
+    });
+  }
+
+  /** Compare a server snapshot with local state at the same tick; resync from it if they differ. */
+  private check(snap: { tick: number; hash: number; data: string }) {
+    if (snap.tick > this.world.tick) return this.resync(snap); // we fell behind; the snapshot is a shortcut
+    const cp = this.checkpoints.find((c) => c.tick === snap.tick);
+    if (!cp) return;
+    if (hashString(JSON.stringify(cp.snap)) !== snap.hash) this.resync(snap);
+  }
+
+  private resync(snap: { tick: number; hash: number; data: string }) {
+    const resumeAt = Math.max(this.world.tick, snap.tick);
+    this.world = fromSnapshot(this.content, JSON.parse(snap.data));
+    this.checkpoints = [];
+    this.saveCheckpoint();
+    this.resyncs++;
+    this.advanceTo(resumeAt);
+    this.emit();
+  }
+
+  /** Hash of local state at a checkpoint tick, for tests. */
+  hashAt(tick: number) {
+    const cp = this.checkpoints.find((c) => c.tick === tick);
+    return cp ? hashString(JSON.stringify(cp.snap)) : null;
+  }
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  getVersion = () => this.version;
+
+  destroy() {
+    this.stopCommands?.();
+    this.stopSnapshots?.();
+    this.listeners.clear();
+  }
+
+  private emit() {
+    this.version++;
+    for (const fn of this.listeners) fn();
+  }
+}
+
+/** Estimate server clock minus local clock from a few round trips. */
+export async function measureClockOffset(client: ConvexReactClient) {
+  let best = { rtt: Infinity, offset: 0 };
+  for (let i = 0; i < 3; i++) {
+    const t0 = Date.now();
+    const server = await client.mutation(api.worlds.now, {});
+    const t1 = Date.now();
+    if (t1 - t0 < best.rtt) best = { rtt: t1 - t0, offset: server - (t0 + t1) / 2 };
+  }
+  return best.offset;
+}

@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_SPECIAL, variantAt } from '@groundhog/content';
 import { NONE, projectedIncome, type Dir } from '@groundhog/sim';
-import type { LocalGame } from '#/game/local-game.ts';
+import type { GameSource } from '#/game/source.ts';
 import { goodColour } from '#/game/palette.ts';
 import { sameTool, TOOLS, type Tool } from '#/game/tools.ts';
 import { Burrowpedia } from './Burrowpedia.tsx';
@@ -15,7 +15,7 @@ const SPEEDS = [
 ];
 
 interface Props {
-  game: LocalGame;
+  game: GameSource;
   tool: Tool;
   onTool: (t: Tool) => void;
   rot: Dir;
@@ -61,14 +61,17 @@ export function Hud({ game, tool, onTool, rot, onRotate, selected, onSelect }: P
             +{fmt(projectedIncome(w)[game.player]!)} per day · yesterday +{fmt(p.lastDayIncome)}
           </div>
         </div>
-        <div className="panel speeds" role="radiogroup" aria-label="Speed">
-          {SPEEDS.map((s) => (
-            <label key={s.value} className={game.speed === s.value ? 'on' : ''}>
-              <input type="radio" name="speed" checked={game.speed === s.value} onChange={() => game.setSpeed(s.value)} />
-              {s.label}
-            </label>
-          ))}
-        </div>
+        {game.canChangeSpeed && (
+          <div className="panel speeds" role="radiogroup" aria-label="Speed">
+            {SPEEDS.map((s) => (
+              <label key={s.value} className={game.speed === s.value ? 'on' : ''}>
+                <input type="radio" name="speed" checked={game.speed === s.value} onChange={() => game.setSpeed(s.value)} />
+                {s.label}
+              </label>
+            ))}
+          </div>
+        )}
+        {game.status && <div className="panel status">{game.status}</div>}
         <button className="panel" onClick={() => setPedia(true)}>
           📖 Burrowpedia
         </button>
@@ -100,13 +103,15 @@ export function Hud({ game, tool, onTool, rot, onRotate, selected, onSelect }: P
         </div>
       )}
 
-      <div className="help muted">Right-drag to pan · scroll to zoom · R rotates · Space pauses</div>
+      <div className="help muted">
+        Right-drag to pan · scroll to zoom · R rotates{game.canChangeSpeed ? ' · Space pauses' : ''}
+      </div>
       {pedia && <Burrowpedia game={game} onClose={() => setPedia(false)} />}
     </>
   );
 }
 
-function Inspector({ game, id, onClose }: { game: LocalGame; id: number; onClose: () => void }) {
+function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClose: () => void }) {
   const w = game.world;
   const e = w.entities[id]!;
   const c = w.content;

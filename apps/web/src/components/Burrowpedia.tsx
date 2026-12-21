@@ -1,10 +1,10 @@
 import { ANY_SPECIAL } from '@groundhog/content';
-import type { LocalGame } from '#/game/local-game.ts';
+import type { GameSource } from '#/game/source.ts';
 import { goodColour } from '#/game/palette.ts';
 import { hex } from './Hud.tsx';
 
 /** The recipe browser, generated from the content data. */
-export function Burrowpedia({ game, onClose }: { game: LocalGame; onClose: () => void }) {
+export function Burrowpedia({ game, onClose }: { game: GameSource; onClose: () => void }) {
   const c = game.content;
   const goodName = (id: string) => (id === ANY_SPECIAL ? 'any special*' : c.goods.find((g) => g.id === id)!.name);
   const sources = (id: string) =>

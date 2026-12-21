@@ -7,3 +7,19 @@ A non-commercial fan tribute to Spry Fox and Sparkypants' 2013 co-op factory gam
 - `docs/research/`: analysis of archived source material
 - `inspiration/`: archived reference material (see its README)
 - `tools/research/`: analysis scripts
+- `tools/smoke/`: browser smoke tests (Playwright driving Microsoft Edge)
+
+## Running it
+
+Everything runs through `pnpm`, which downloads the pinned Node version into the project.
+
+```sh
+pnpm install
+pnpm dev          # local Convex backend + web app at http://localhost:3000
+pnpm test         # simulation and content tests
+pnpm typecheck
+pnpm smoke        # practice-mode browser test (needs pnpm dev running)
+pnpm smoke:mp     # two-player browser test, about 3 minutes (needs pnpm dev running)
+```
+
+Convex runs locally with no account. To put a world online, see `apps/web/node_modules/convex/docs/auth.md`.

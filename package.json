@@ -14,7 +14,8 @@
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "dev": "pnpm --filter @groundhog/web dev",
-    "smoke": "node tools/smoke/play.mjs"
+    "smoke": "node tools/smoke/play.mjs",
+    "smoke:mp": "node tools/smoke/multiplayer.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

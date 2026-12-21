@@ -10,7 +10,7 @@ import {
   type World,
 } from '@groundhog/sim';
 import { centre, TH, toTile, TW, vertex } from './iso.ts';
-import type { LocalGame } from './local-game.ts';
+import type { GameSource } from './source.ts';
 import { colours, goodColour, nodeColours } from './palette.ts';
 import type { Tool } from './tools.ts';
 
@@ -40,7 +40,8 @@ export class Renderer {
   private ghosts = new Graphics();
   private night = new Graphics();
   private hover: { x: number; y: number } | null = null;
-  private drawnStructure = -1;
+  private drawnWorld: World | null = null;
+  private drawnLayout = -1;
   private drawnVersion = -1;
   private anims = new Map<number, WalkerAnim>();
   private pan: { x: number; y: number } | null = null;
@@ -49,11 +50,11 @@ export class Renderer {
 
   private constructor(
     private app: Application,
-    private game: LocalGame,
+    private game: GameSource,
     private cb: RendererCallbacks,
   ) {}
 
-  static async create(el: HTMLElement, game: LocalGame, cb: RendererCallbacks) {
+  static async create(el: HTMLElement, game: GameSource, cb: RendererCallbacks) {
     const app = new Application();
     await app.init({ resizeTo: el, background: colours.sky, antialias: true, autoDensity: true, resolution: window.devicePixelRatio });
     el.appendChild(app.canvas);
@@ -66,7 +67,10 @@ export class Renderer {
     const { app, camera } = this;
     camera.addChild(this.ground, this.entities, this.ghosts, this.walkers);
     app.stage.addChild(camera, this.night);
-    const home = centre(this.game.world.width / 2, this.game.world.height / 2);
+    // Start centred on the player's own burrow.
+    const w = this.game.world;
+    const burrow = w.entities.find((e) => e?.kind === 'burrow' && e.owner === this.game.player);
+    const home = burrow ? centre(burrow.x + burrow.w / 2 - 0.5, burrow.y + burrow.h / 2 - 0.5) : centre(w.width / 2, w.height / 2);
     camera.position.set(app.screen.width / 2 - home.x, app.screen.height / 2 - home.y);
 
     app.stage.eventMode = 'static';
@@ -180,13 +184,16 @@ export class Renderer {
     const now = performance.now();
     this.game.update(now);
     const w = this.game.world;
-    if (this.drawnStructure !== this.game.structureVersion) {
+    // A networked game can swap in a new world object (rollback or resync), so check identity too.
+    if (this.drawnWorld !== w || this.drawnLayout !== w.layoutVersion) {
       this.drawGround(w);
-      this.drawnStructure = this.game.structureVersion;
+      this.drawnLayout = w.layoutVersion;
+      this.drawnVersion = -1;
+      this.drawnWorld = w;
     }
-    if (this.drawnVersion !== this.game.version) {
+    if (this.drawnVersion !== this.game.getVersion()) {
       this.drawEntities(w);
-      this.drawnVersion = this.game.version;
+      this.drawnVersion = this.game.getVersion();
     }
     this.drawWalkers(w, now);
     this.drawGhosts(w);

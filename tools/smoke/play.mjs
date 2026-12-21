@@ -2,7 +2,7 @@
 // Usage: node tools/smoke/play.mjs [url] [outDir]   (uses the installed Microsoft Edge)
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:3000/?seed=7';
+const url = process.argv[2] ?? 'http://localhost:3000/practice?seed=7';
 const out = process.argv[3] ?? '.';
 const browser = await chromium.launch({ channel: 'msedge' });
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });

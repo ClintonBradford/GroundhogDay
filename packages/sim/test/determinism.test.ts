@@ -3,6 +3,7 @@ import {
   advance,
   createWorld,
   cycleLength,
+  fastForward,
   fromSnapshot,
   periodicHash,
   placeNode,
@@ -107,5 +108,27 @@ describe('determinism', () => {
     expect(samples[0]!.slice(-2).some((income) => income > 0)).toBe(true);
     expect(samples[1]).toEqual(samples[0]);
     expect(samples[2]).toEqual(samples[0]);
+  });
+});
+
+describe('fastForward', () => {
+  it('matches stepping every hop, from any starting point to any target', () => {
+    const log = randomLog(11);
+    const cycle = cycleLength(newWorld());
+    for (const [from, to] of [
+      [cycle, cycle * 9],
+      [cycle + 37, cycle * 7 + 5],
+      [cycle * 2 + 150, cycle * 4],
+      [cycle + 1, cycle + 90],
+    ] as const) {
+      const slow = newWorld();
+      const fast = newWorld();
+      advance(slow, log, from);
+      advance(fast, log, from);
+      advance(slow, [], to);
+      fastForward(fast, to);
+      expect(fast.tick).toBe(to);
+      expect(stateHash(fast)).toBe(stateHash(slow));
+    }
   });
 });
