@@ -34,7 +34,7 @@ for (const t of ring) { p = at(...t); await page.mouse.move(p.x, p.y, { steps: 3
 await page.mouse.up();
 
 // A groundhog hole west of the ring, facing east.
-await page.keyboard.press('5');
+await page.keyboard.press('4');
 await click(21, 24);
 await page.keyboard.press('1');
 await page.waitForTimeout(1500);
@@ -55,7 +55,7 @@ await page.screenshot({ path: `${out}/4-later.png` });
 
 // Two maypoles north towards the frozen altar (centred on 24,6): the second melts it.
 await page.getByText('1×').click();
-await page.keyboard.press('8');
+await page.keyboard.press('7');
 await click(24, 17);
 await page.waitForTimeout(1500);
 await click(24, 10);
@@ -68,6 +68,51 @@ const altarMelted = /passing by/.test(altar);
 const offerings = await page.locator('.hud-top .panel', { hasText: 'offerings' }).innerText().catch(() => '(no altar panel)');
 await page.screenshot({ path: `${out}/4b-altar.png` });
 
+// Demolish: drag across three ring tiles (refunded), undo, then clear everything and undo that too.
+await page.getByText('1×').click(); // keep the clock slow
+await page.getByText('⏸').click(); // pause, so income does not muddy the money checks
+const state = () =>
+  page.evaluate(() => {
+    const w = window.__game.world;
+    return {
+      money: w.players[0].money,
+      paths: Array.from(w.path).filter((p) => p).length,
+      built: w.entities.filter((e) => e && e.kind !== 'node' && e.kind !== 'burrow' && e.kind !== 'altar').length,
+    };
+  });
+const settle = () => page.waitForTimeout(600);
+const s0 = await state();
+await page.keyboard.press('8');
+p = at(22, 22);
+await page.mouse.move(p.x, p.y);
+await page.mouse.down();
+for (const t of [[23, 22], [24, 22]]) { p = at(...t); await page.mouse.move(p.x, p.y, { steps: 3 }); }
+await page.mouse.up();
+await settle();
+const s1 = await state();
+await page.keyboard.press('Control+z');
+await settle();
+const s2 = await state();
+await page.getByText('Clear everything').click();
+await settle();
+const s3 = await state();
+await page.screenshot({ path: `${out}/4c-cleared.png` });
+await page.keyboard.press('Control+z');
+await settle();
+const s4 = await state();
+await page.getByText('1×').click();
+await page.keyboard.press('1');
+// Each command runs a hop even while paused, so a little income trickles in; allow for it.
+const near = (a, b) => Math.abs(a - b) < 50;
+const demolish = {
+  dragRemoved3: s1.paths === s0.paths - 3 && s1.money > s0.money,
+  undoRestored: s2.paths === s0.paths && near(s2.money, s0.money),
+  clearedAll: s3.paths === 0 && s3.built === 0 && s3.money > s0.money,
+  clearUndone: s4.paths === s0.paths && s4.built === s0.built && near(s4.money, s0.money),
+  states: [s0, s1, s2, s3, s4],
+};
+const demolishOk = demolish.dragRemoved3 && demolish.undoRestored && demolish.clearedAll && demolish.clearUndone;
+
 // Inspect the burrow and open the Burrowpedia.
 await click(24, 24);
 await page.waitForTimeout(300);
@@ -75,6 +120,6 @@ const inspector = await page.locator('.inspector').innerText().catch(() => '(no 
 await page.getByText('Burrowpedia').click();
 await page.screenshot({ path: `${out}/5-burrowpedia.png` });
 
-console.log(JSON.stringify({ money, incomeFlows, altar, altarMelted, offerings, inspector, errors }, null, 2));
-if (!incomeFlows || !altarMelted || errors.length) process.exitCode = 1;
+console.log(JSON.stringify({ money, incomeFlows, altar, altarMelted, offerings, demolish, inspector, errors }, null, 2));
+if (!incomeFlows || !altarMelted || !demolishOk || errors.length) process.exitCode = 1;
 await browser.close();

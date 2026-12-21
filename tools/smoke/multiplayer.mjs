@@ -50,7 +50,7 @@ for (const t of ring) {
   await alice.mouse.move(p.x, p.y, { steps: 3 });
 }
 await alice.mouse.up();
-await alice.keyboard.press('5');
+await alice.keyboard.press('4');
 p = at(10, 13);
 await alice.mouse.click(p.x, p.y);
 await alice.keyboard.press('1');

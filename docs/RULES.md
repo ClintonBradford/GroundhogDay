@@ -71,9 +71,16 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
 
 Costs rise linearly with each one built: the first costs C, then each next one costs Δ more.
 
+**[D] Demolishing:**
+- **Full refund at the latest price.** Removing anything (building or path) refunds what the next one would cost after the removal, which is the most recent price paid. Building and demolishing therefore always net to zero, in any order. For example, with maypoles at 4,000, 8,000 and 12,000, removing the first refunds 12,000, and the next one costs 12,000 again. Replacing a path with another kind refunds the old one.
+- **Clear everything** removes all of a player's holes, workshops, maypoles and paths in one go, refunding every penny. It gives a clean slate with all money earned so far.
+- **Undo:** recent demolitions (single removals, drag strokes and clears) can be undone. Undoing rebuilds them at current prices, which come to what was refunded; anything whose spot has since been taken is skipped.
+- **Maypoles** can come down; their ground refreezes unless another burrow or maypole holds it. Territory is recomputed from all burrows and maypoles in build order, so earlier claims keep contested tiles. Taking one down is refused while any of the player's roads or buildings stand on ground that would refreeze.
+- Burrows, nodes and altars cannot be demolished.
+
 | Concept | Size | Notes |
 |---|---|---|
-| Maypole | 1×1 | **[D]** The original's fire tower. Built on your own ground, it melts the snow for 7 tiles around and claims any unclaimed tiles there. Escalating cost; cannot be demolished. |
+| Maypole | 1×1 | **[D]** The original's fire tower. Built on your own ground, it melts the snow for 7 tiles around and claims any unclaimed tiles there. Escalating cost. |
 | Home | 1×1 | One groundhog comes out each morning. Later variants: a home with two groundhogs, and a "hauler" who carries two goods. |
 | Path, slow | 1×1 | Cheap, 2 hops per tile. |
 | Path, fast | 1×1 | Costs more, 1 hop per tile. |

@@ -2,6 +2,7 @@ import { Application, Container, Graphics, type FederatedPointerEvent } from 'pi
 import {
   altarFilled,
   altarMelted,
+  builtAt,
   footprint,
   NONE,
   tileIndex,
@@ -14,6 +15,7 @@ import {
   type World,
 } from '@groundhog/sim';
 import { centre, TH, toTile, TW, vertex } from './iso.ts';
+import type { DemolishHistory } from './history.ts';
 import type { GameSource } from './source.ts';
 import { colours, goodColour, INK, nodeColours } from './palette.ts';
 import type { Tool } from './tools.ts';
@@ -59,6 +61,8 @@ class TiledLayer {
 /** Draws the world with Pixi and turns pointer input into commands for the current tool. */
 export class Renderer {
   tool: Tool = { kind: 'inspect' };
+  /** Where demolitions are recorded for undo; set by the owner. */
+  history: DemolishHistory | null = null;
   rot: Dir = 1;
   selected: number | null = null;
 
@@ -79,7 +83,8 @@ export class Renderer {
   private anims = new Map<number, WalkerAnim>();
   private pan: { x: number; y: number } | null = null;
   private painting = false;
-  private painted = new Set<number>();
+  /** Tiles (and, for demolish, entities) already handled in the current drag stroke. */
+  private painted = new Set<string>();
 
   private constructor(
     private app: Application,
@@ -143,8 +148,9 @@ export class Renderer {
       return;
     }
     const t = this.tileAt(e);
-    this.painting = this.tool.kind === 'path' || this.tool.kind === 'erase';
+    this.painting = this.tool.kind === 'path' || this.tool.kind === 'demolish';
     this.painted.clear();
+    if (this.tool.kind === 'demolish') this.history?.begin();
     this.apply(t.x, t.y);
   }
 
@@ -162,6 +168,7 @@ export class Renderer {
 
   private pointerUp() {
     this.pan = null;
+    if (this.painting && this.tool.kind === 'demolish') this.history?.end();
     this.painting = false;
   }
 
@@ -183,8 +190,10 @@ export class Renderer {
     const player = this.game.player;
     const tool = this.tool;
     if (this.painting) {
-      if (this.painted.has(i)) return;
-      this.painted.add(i);
+      // A multi-tile building counts once per stroke, however many of its tiles the drag crosses.
+      const key = tool.kind === 'demolish' && w.occ[i] !== NONE ? `e${w.occ[i]}` : `t${i}`;
+      if (this.painted.has(key)) return;
+      this.painted.add(key);
     }
     switch (tool.kind) {
       case 'inspect': {
@@ -198,15 +207,16 @@ export class Renderer {
         if (w.path[i] !== want && w.occ[i] === NONE && w.owner[i] === player) this.game.submit({ type: 'path', player, x, y, path: tool.path });
         return;
       }
-      case 'erase':
-        if (w.path[i] !== 0) this.game.submit({ type: 'path', player, x, y, path: null });
-        return;
       case 'build':
         this.game.submit({ type: 'build', player, building: tool.building, x, y, rot: this.rot });
         return;
       case 'demolish': {
-        const id = w.occ[i]!;
-        if (id !== NONE) this.game.submit({ type: 'demolish', player, id });
+        // Buildings first, then the path on a tile; only the player's own things.
+        const what = builtAt(w, player, x, y);
+        if (!what) return;
+        if (what.kind === 'path') this.game.submit({ type: 'path', player, x, y, path: null });
+        else this.game.submit({ type: 'demolish', player, id: w.occ[i]! });
+        this.history?.record(what);
         return;
       }
     }
@@ -483,7 +493,7 @@ export class Renderer {
     const tool = this.tool;
     if (tool.kind === 'path') this.ghostFor(g, w, { type: 'path', player, x: h.x, y: h.y, path: tool.path }, 0.6);
     else if (tool.kind === 'build') this.ghostFor(g, w, { type: 'build', player, building: tool.building, x: h.x, y: h.y, rot: this.rot }, 0.6);
-    else this.diamond(g, h.x, h.y).stroke({ width: 2, color: tool.kind === 'demolish' || tool.kind === 'erase' ? colours.ghostBad : 0xffffff, alpha: 0.9 });
+    else this.diamond(g, h.x, h.y).stroke({ width: 2, color: tool.kind === 'demolish' ? colours.ghostBad : 0xffffff, alpha: 0.9 });
   }
 
   /** Preview of a command: its footprint, red where it cannot go. */

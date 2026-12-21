@@ -1,3 +1,4 @@
+import type { Cost } from '@groundhog/content';
 import type { Dir } from './geom.ts';
 import {
   addEntity,
@@ -6,18 +7,29 @@ import {
   footprint,
   isDaytime,
   NONE,
+  recomputeTerritory,
   removeEntity,
   spawnWalkers,
   tileIndex,
+  type Entity,
   type Player,
   type World,
 } from './world.ts';
+
+/** Something a player built, as recorded for undo and restored by a `rebuild` command. */
+export type Built =
+  | { kind: 'building'; building: string; x: number; y: number; rot: Dir; recipe: string | null }
+  | { kind: 'path'; x: number; y: number; path: string };
 
 export type Command =
   | { type: 'build'; player: number; building: string; x: number; y: number; rot: Dir }
   | { type: 'path'; player: number; x: number; y: number; /** Path id, or null to remove. */ path: string | null }
   | { type: 'demolish'; player: number; id: number }
-  | { type: 'setRecipe'; player: number; id: number; recipe: string | null };
+  | { type: 'setRecipe'; player: number; id: number; recipe: string | null }
+  /** Remove every home, workshop, maypole and path the player owns, refunding them all: a clean slate. */
+  | { type: 'clear'; player: number }
+  /** Build a list of things again, in order (undoing a demolition). Items that no longer fit are skipped. */
+  | { type: 'rebuild'; player: number; items: Built[] };
 
 /** A command placed in the world's timeline by the server. */
 export interface Scheduled {
@@ -43,7 +55,12 @@ export type RejectReason =
   | 'cannot_demolish'
   | 'not_a_workshop'
   | 'recipe_too_large'
-  | 'world_complete';
+  | 'world_complete'
+  | 'territory_in_use'
+  | 'nothing_to_do';
+
+/** Most items one rebuild command may carry. */
+export const MAX_REBUILD = 5000;
 
 export type CommandResult = { ok: true } | { ok: false; reason: RejectReason };
 
@@ -60,6 +77,40 @@ function charge(p: Player, key: string, cost: number): boolean {
   p.money -= cost;
   p.owned[key] = (p.owned[key] ?? 0) + 1;
   return true;
+}
+
+/**
+ * Give back the most recent price paid for one of `key`: what the next one would cost after removing it.
+ * Building and removing in any order therefore always nets to zero, and escalating costs stay consistent.
+ */
+function refund(p: Player, key: string, cost: Cost | undefined) {
+  const n = p.owned[key] ?? 0;
+  if (n <= 0) return;
+  p.owned[key] = n - 1;
+  if (cost) p.money += escalated(cost.base, cost.step, n - 1);
+}
+
+function removePath(w: World, p: Player, i: number) {
+  const def = w.content.paths[w.path[i]! - 1]!;
+  refund(p, `path:${def.id}`, def.cost);
+  w.path[i] = 0;
+}
+
+function removeBuilding(w: World, p: Player, e: Entity) {
+  removeEntity(w, e);
+  if (e.kind === 'home') w.walkers = w.walkers.filter((k) => k.home !== e.id);
+  refund(p, e.def, w.content.buildings.get(e.def)!.cost);
+}
+
+/** Things a player owns that would sit on ground they no longer hold. */
+function strandedBy(w: World, player: number, before: Int16Array) {
+  for (let i = 0; i < before.length; i++) {
+    if (before[i] !== player || w.owner[i] === player) continue;
+    if (w.path[i] !== 0) return true;
+    const id = w.occ[i]!;
+    if (id !== NONE && w.entities[id]!.owner === player) return true;
+  }
+  return false;
 }
 
 /**
@@ -99,6 +150,39 @@ function apply(w: World, cmd: Command): CommandResult {
       return { ok: true };
     }
 
+    case 'clear': {
+      let removed = 0;
+      for (const e of w.entities)
+        if (e && e.owner === p.id && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower')) {
+          removeBuilding(w, p, e);
+          removed++;
+        }
+      for (let i = 0; i < w.path.length; i++)
+        if (w.path[i] !== 0 && w.owner[i] === p.id) {
+          removePath(w, p, i);
+          removed++;
+        }
+      if (!removed) return { ok: false, reason: 'nothing_to_do' };
+      recomputeTerritory(w);
+      return { ok: true };
+    }
+
+    case 'rebuild': {
+      if (cmd.items.length > MAX_REBUILD) return { ok: false, reason: 'nothing_to_do' };
+      let done = 0;
+      for (const item of cmd.items) {
+        if (item.kind === 'path') {
+          if (apply(w, { type: 'path', player: p.id, x: item.x, y: item.y, path: item.path }).ok) done++;
+          continue;
+        }
+        if (!apply(w, { type: 'build', player: p.id, building: item.building, x: item.x, y: item.y, rot: item.rot }).ok) continue;
+        done++;
+        const e = w.entities[w.nextEntityId - 1]!;
+        if (item.recipe && e.kind === 'workshop') apply(w, { type: 'setRecipe', player: p.id, id: e.id, recipe: item.recipe });
+      }
+      return done ? { ok: true } : { ok: false, reason: 'nothing_to_do' };
+    }
+
     case 'path': {
       const i = tileIndex(w, cmd.x, cmd.y);
       if (w.owner[i] !== p.id) return { ok: false, reason: 'not_your_territory' };
@@ -106,9 +190,7 @@ function apply(w: World, cmd: Command): CommandResult {
       const current = w.path[i]! - 1;
       if (cmd.path === null) {
         if (current < 0) return { ok: false, reason: 'no_change' };
-        const key = `path:${c.paths[current]!.id}`;
-        p.owned[key] = Math.max(0, (p.owned[key] ?? 0) - 1);
-        w.path[i] = 0;
+        removePath(w, p, i);
         return { ok: true };
       }
       const idx = c.pathIndex.get(cmd.path);
@@ -117,10 +199,8 @@ function apply(w: World, cmd: Command): CommandResult {
       const def = c.paths[idx]!;
       const key = `path:${def.id}`;
       if (!charge(p, key, escalated(def.cost.base, def.cost.step, p.owned[key] ?? 0))) return { ok: false, reason: 'insufficient_funds' };
-      if (current >= 0) {
-        const oldKey = `path:${c.paths[current]!.id}`;
-        p.owned[oldKey] = Math.max(0, (p.owned[oldKey] ?? 0) - 1);
-      }
+      // Replacing one kind of path with another refunds the old one in full.
+      if (current >= 0) removePath(w, p, i);
       w.path[i] = idx + 1;
       return { ok: true };
     }
@@ -129,11 +209,23 @@ function apply(w: World, cmd: Command): CommandResult {
       const e = w.entities[cmd.id];
       if (!e) return { ok: false, reason: 'not_found' };
       if (e.owner !== p.id) return { ok: false, reason: 'not_yours' };
-      // Maypoles stay: their melted ground may already hold other buildings and roads.
-      if (e.kind === 'burrow' || e.kind === 'tower' || e.kind === 'node' || e.kind === 'altar') return { ok: false, reason: 'cannot_demolish' };
-      removeEntity(w, e);
-      if (e.kind === 'home') w.walkers = w.walkers.filter((k) => k.home !== e.id);
-      p.owned[e.def] = Math.max(0, (p.owned[e.def] ?? 0) - 1);
+      if (e.kind === 'burrow' || e.kind === 'node' || e.kind === 'altar') return { ok: false, reason: 'cannot_demolish' };
+      if (e.kind === 'tower') {
+        // The ground it melted refreezes, unless another burrow or maypole holds it. Refuse if that would
+        // strand any of the player's roads or buildings.
+        const before = w.owner.slice();
+        removeEntity(w, e);
+        recomputeTerritory(w);
+        if (strandedBy(w, p.id, before)) {
+          w.entities[e.id] = e;
+          for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = e.id;
+          w.owner.set(before);
+          return { ok: false, reason: 'territory_in_use' };
+        }
+        refund(p, e.def, c.buildings.get(e.def)!.cost);
+        return { ok: true };
+      }
+      removeBuilding(w, p, e);
       return { ok: true };
     }
 
@@ -154,4 +246,36 @@ function apply(w: World, cmd: Command): CommandResult {
       return { ok: true };
     }
   }
+}
+
+function builtEntity(e: Entity): Built {
+  return { kind: 'building', building: e.def, x: e.x, y: e.y, rot: e.rot, recipe: e.recipe };
+}
+
+/**
+ * What a demolish at tile (x, y) by `player` would remove, as a rebuildable record (null if nothing of theirs
+ * that can be demolished is there). A building comes before the path under it would.
+ */
+export function builtAt(w: World, player: number, x: number, y: number): Built | null {
+  const i = tileIndex(w, x, y);
+  const id = w.occ[i]!;
+  if (id !== NONE) {
+    const e = w.entities[id]!;
+    return e.owner === player && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower') ? builtEntity(e) : null;
+  }
+  if (w.path[i] !== 0 && w.owner[i] === player) return { kind: 'path', x: x, y: y, path: w.content.paths[w.path[i]! - 1]!.id };
+  return null;
+}
+
+/**
+ * Everything a `clear` by `player` would remove, in an order that rebuilds cleanly: maypoles first (they
+ * melt the ground the rest stands on), then buildings, then paths.
+ */
+export function builtBy(w: World, player: number): Built[] {
+  const mine = w.entities.filter((e): e is Entity => !!e && e.owner === player && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower'));
+  const paths: Built[] = [];
+  for (let i = 0; i < w.path.length; i++)
+    if (w.path[i] !== 0 && w.owner[i] === player)
+      paths.push({ kind: 'path', x: i % w.width, y: Math.floor(i / w.width), path: w.content.paths[w.path[i]! - 1]!.id });
+  return [...mine.filter((e) => e.kind === 'tower').map(builtEntity), ...mine.filter((e) => e.kind !== 'tower').map(builtEntity), ...paths];
 }

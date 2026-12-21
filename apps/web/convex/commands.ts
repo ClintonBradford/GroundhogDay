@@ -1,5 +1,5 @@
 import { ConvexError, v } from 'convex/values';
-import type { Command } from '@groundhog/sim';
+import { MAX_REBUILD, type Command } from '@groundhog/sim';
 import { mutation, query } from './_generated/server';
 import { INPUT_DELAY_MS, tickAt } from './game';
 import { commandArgs } from './validators';
@@ -20,6 +20,10 @@ export const submit = mutation({
       .unique();
     if (!player) throw new ConvexError('Join the world first');
     if (cmd.type === 'build' && ![0, 1, 2, 3].includes(cmd.rot)) throw new ConvexError('rot must be 0–3');
+    if (cmd.type === 'rebuild') {
+      if (cmd.items.length > MAX_REBUILD) throw new ConvexError(`at most ${MAX_REBUILD} items`);
+      if (cmd.items.some((i) => i.kind === 'building' && ![0, 1, 2, 3].includes(i.rot))) throw new ConvexError('rot must be 0–3');
+    }
 
     const tick = tickAt(world, Date.now() + INPUT_DELAY_MS) + 1;
     const seq = world.nextSeq;

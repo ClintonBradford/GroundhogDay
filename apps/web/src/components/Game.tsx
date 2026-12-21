@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Dir } from '@groundhog/sim';
 import type { Renderer } from '#/game/renderer.ts';
+import { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
 import { TOOLS, type Tool } from '#/game/tools.ts';
 import { Hud } from './Hud.tsx';
@@ -14,6 +15,7 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
   const [tool, setTool] = useState<Tool>({ kind: 'inspect' });
   const [rot, setRot] = useState<Dir>(1);
   const [selected, setSelected] = useState<number | null>(null);
+  const [history, setHistory] = useState<DemolishHistory | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,7 +30,10 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
         g.destroy();
         return;
       }
+      const h = new DemolishHistory((b) => g!.world.content.buildings.get(b)?.kind === 'tower');
+      r.history = h;
       renderer.current = r;
+      setHistory(h);
       setGame(g);
       // Exposed for the browser smoke tests.
       (window as unknown as { __game?: GameSource }).__game = g;
@@ -56,6 +61,12 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
       const t0 = e.target;
       if (t0 instanceof HTMLSelectElement || t0 instanceof HTMLTextAreaElement) return;
       if (t0 instanceof HTMLInputElement && t0.type !== 'radio' && t0.type !== 'checkbox') return;
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        const cmd = game && history?.undo(game.player);
+        if (cmd) game.submit(cmd);
+        return;
+      }
       const t = TOOLS.find((t) => t.key === e.key);
       if (t) setTool(t.tool);
       else if (e.key === 'r' || e.key === 'R') setRot((r) => ((r + (e.shiftKey ? 3 : 1)) & 3) as Dir);
@@ -67,7 +78,7 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [game]);
+  }, [game, history]);
 
   const select = (id: number | null) => {
     setSelected(id);
@@ -77,8 +88,8 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
   return (
     <div className="game">
       <div ref={host} className="canvas-host" />
-      {game ? (
-        <Hud game={game} tool={tool} onTool={setTool} rot={rot} onRotate={setRot} selected={selected} onSelect={select} />
+      {game && history ? (
+        <Hud game={game} history={history} tool={tool} onTool={setTool} rot={rot} onRotate={setRot} selected={selected} onSelect={select} />
       ) : (
         <div className="loading">{error ? `Couldn't start: ${error}` : 'Waking the groundhogs…'}</div>
       )}

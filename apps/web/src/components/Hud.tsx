@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_GEM } from '@groundhog/content';
-import { altarMelted, NONE, projectedIncome, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
+import { altarMelted, builtBy, NONE, projectedIncome, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
+import type { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
 import { goodColour } from '#/game/palette.ts';
 import { sameTool, TOOLS, type Tool } from '#/game/tools.ts';
@@ -16,6 +17,7 @@ const SPEEDS = [
 
 interface Props {
   game: GameSource;
+  history: DemolishHistory;
   tool: Tool;
   onTool: (t: Tool) => void;
   rot: Dir;
@@ -24,8 +26,9 @@ interface Props {
   onSelect: (id: number | null) => void;
 }
 
-export function Hud({ game, tool, onTool, rot, onRotate, selected, onSelect }: Props) {
+export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSelect }: Props) {
   useSyncExternalStore(game.subscribe, game.getVersion, () => 0);
+  useSyncExternalStore(history.subscribe, history.getVersion, () => 0);
   const [pedia, setPedia] = useState(false);
   const w = game.world;
   const rules = w.content.src.rules;
@@ -90,6 +93,32 @@ export function Hud({ game, tool, onTool, rot, onRotate, selected, onSelect }: P
             Facing {ARROWS[rot]}
           </button>
         )}
+        {tool.kind === 'demolish' && (
+          <>
+            <button
+              disabled={history.size === 0}
+              title="Ctrl+Z: rebuild what was last demolished, paying for it again"
+              onClick={() => {
+                const cmd = history.undo(game.player);
+                if (cmd) game.submit(cmd);
+              }}
+            >
+              ↶ Undo{history.size ? ` (${history.size})` : ''}
+            </button>
+            <button
+              className="danger"
+              title="Remove all your holes, workshops, maypoles and paths, with every penny refunded"
+              onClick={() => {
+                const items = builtBy(w, game.player);
+                if (!items.length) return;
+                history.push(items);
+                game.submit({ type: 'clear', player: game.player });
+              }}
+            >
+              Clear everything
+            </button>
+          </>
+        )}
       </div>
 
       {selected !== null && w.entities[selected] && <Inspector game={game} id={selected} onClose={() => onSelect(null)} />}
@@ -124,6 +153,7 @@ export function Hud({ game, tool, onTool, rot, onRotate, selected, onSelect }: P
 function describe(w: World, e: SimEvent) {
   switch (e.kind) {
     case 'rejected':
+      if (e.reason === 'territory_in_use') return "Couldn't take the maypole down: your roads or buildings stand on its ground";
       return `Couldn't ${e.command}: ${e.reason.replaceAll('_', ' ')}`;
     case 'altar_filled':
       return `${w.content.buildings.get(w.entities[e.altar]!.def)!.name} is filled!`;
@@ -196,7 +226,9 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
       )}
       {e.kind === 'home' && <p>{c.buildings.get(e.def)!.walkers} groundhog(s) come out of here each morning.</p>}
       {e.kind === 'burrow' && <p>Groundhogs sell any good they drop here.</p>}
-      {e.kind === 'tower' && <p>Keeps the snow melted for {def!.radius} tiles around.</p>}
+      {e.kind === 'tower' && (
+        <p>Keeps the snow melted for {def!.radius} tiles around. It can only come down once nothing of yours stands on the ground it melts.</p>
+      )}
       {e.kind === 'altar' && (
         <>
           <p>
@@ -247,7 +279,7 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
           {e.output !== NONE && <p className="muted">{name(e.output)} is waiting; no inputs until it is collected.</p>}
         </>
       )}
-      {mine && (e.kind === 'home' || e.kind === 'workshop') && (
+      {mine && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower') && (
         <button
           className="danger"
           onClick={() => {

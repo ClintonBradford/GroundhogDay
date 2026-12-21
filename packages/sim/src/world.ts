@@ -285,6 +285,25 @@ export function areaFree(w: World, x: number, y: number, ww: number, hh: number)
   return true;
 }
 
+/** Radius a burrow melts at the start: the same as a maypole's. */
+export function burrowRadius(w: World) {
+  return [...w.content.buildings.values()].find((b) => b.kind === 'tower')?.radius ?? 7;
+}
+
+/**
+ * Rebuild all territory from its sources, burrows and maypoles, in the order they were built (entity id
+ * order). Earlier claims keep contested tiles, so this gives the same map as claiming one by one, and it is
+ * how territory shrinks when a maypole comes down.
+ */
+export function recomputeTerritory(w: World) {
+  w.owner.fill(NONE);
+  for (const e of w.entities) {
+    if (!e) continue;
+    if (e.kind === 'burrow') claim(w, e.owner, e.x + (e.w >> 1), e.y + (e.h >> 1), burrowRadius(w));
+    else if (e.kind === 'tower') claim(w, e.owner, e.x, e.y, w.content.buildings.get(e.def)!.radius);
+  }
+}
+
 /** Claim unclaimed tiles within `radius` of (cx, cy) for a player, wrapping across edges. Earlier claims keep their tiles. */
 export function claim(w: World, player: number, cx: number, cy: number, radius: number) {
   const r2 = radius * radius;
@@ -345,7 +364,7 @@ export function createWorld(opts: CreateWorldOptions): World {
   const r = rng(opts.seed);
   const burrow = [...content.buildings.values()].find((b) => b.kind === 'burrow');
   if (!burrow) throw new Error('content has no burrow building');
-  const towerRadius = [...content.buildings.values()].find((b) => b.kind === 'tower')?.radius ?? 7;
+  const towerRadius = burrowRadius(w);
 
   // Deal gems to players in a seeded order.
   const gems = content.gems.slice();

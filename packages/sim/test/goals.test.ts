@@ -94,11 +94,11 @@ describe('altars (RULES §7)', () => {
     expect(stateHash(b)).toBe(stateHash(a));
   });
 
-  it('maypoles cannot be demolished', () => {
+  it("a maypole holding up the altar's road cannot come down while the road is there", () => {
     const { w } = altarWorld(5);
     step(w, [maypole]);
     const pole = w.entities.find((e) => e?.kind === 'tower')!;
-    expect(applyCommand(w, { type: 'demolish', player: 0, id: pole.id })).toEqual({ ok: false, reason: 'cannot_demolish' });
+    expect(applyCommand(w, { type: 'demolish', player: 0, id: pole.id })).toEqual({ ok: false, reason: 'territory_in_use' });
   });
 });
 
