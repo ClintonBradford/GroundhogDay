@@ -1,9 +1,11 @@
 import { Application, Container, Graphics, type FederatedPointerEvent } from 'pixi.js';
 import {
   footprint,
-  inBounds,
   NONE,
   tileIndex,
+  torusDelta,
+  wrapX,
+  wrapY,
   type Command,
   type Dir,
   type Entity,
@@ -27,6 +29,31 @@ export interface RendererCallbacks {
   onSelect: (entityId: number | null) => void;
 }
 
+/**
+ * One drawing layer of a toroidal world. Everything is drawn once, in world coordinates from 0 to the map
+ * size (footprints may run past the far edge), into `g`; the layer shows that drawing as a grid of copies
+ * shifted by whole map periods, enough to cover the view. Copies share one GraphicsContext, so a copy
+ * costs nothing to redraw, and anything straddling an edge appears whole on both sides.
+ */
+class TiledLayer {
+  readonly g = new Graphics();
+  readonly view = new Container();
+  private copies: Graphics[] = [];
+
+  /** Show copies for map periods i0..i1 (along x) and j0..j1 (along y) of a width × height map. */
+  layout(width: number, height: number, i0: number, i1: number, j0: number, j1: number) {
+    const n = (i1 - i0 + 1) * (j1 - j0 + 1);
+    while (this.copies.length < n) this.copies.push(this.view.addChild(new Graphics({ context: this.g.context })));
+    while (this.copies.length > n) this.copies.pop()!.destroy();
+    let k = 0;
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const o = vertex(i * width, j * height);
+        this.copies[k++]!.position.set(o.x, o.y);
+      }
+  }
+}
+
 /** Draws the world with Pixi and turns pointer input into commands for the current tool. */
 export class Renderer {
   tool: Tool = { kind: 'inspect' };
@@ -34,10 +61,14 @@ export class Renderer {
   selected: number | null = null;
 
   private camera = new Container();
-  private ground = new Graphics();
-  private entities = new Graphics();
-  private walkers = new Graphics();
-  private ghosts = new Graphics();
+  private groundLayer = new TiledLayer();
+  private entitiesLayer = new TiledLayer();
+  private walkersLayer = new TiledLayer();
+  private ghostsLayer = new TiledLayer();
+  private ground = this.groundLayer.g;
+  private entities = this.entitiesLayer.g;
+  private walkers = this.walkersLayer.g;
+  private ghosts = this.ghostsLayer.g;
   private night = new Graphics();
   private hover: { x: number; y: number } | null = null;
   private drawnWorld: World | null = null;
@@ -65,7 +96,7 @@ export class Renderer {
 
   private setup() {
     const { app, camera } = this;
-    camera.addChild(this.ground, this.entities, this.ghosts, this.walkers);
+    camera.addChild(this.groundLayer.view, this.entitiesLayer.view, this.ghostsLayer.view, this.walkersLayer.view);
     app.stage.addChild(camera, this.night);
     // Start centred on the player's own burrow.
     const w = this.game.world;
@@ -96,10 +127,12 @@ export class Renderer {
 
   // ---------- input ----------
 
+  /** The tile under the pointer, wrapped onto the map. */
   private tileAt(e: FederatedPointerEvent) {
     const p = this.camera.toLocal(e.global);
     const t = toTile(p.x, p.y);
-    return { x: Math.floor(t.x), y: Math.floor(t.y) };
+    const w = this.game.world;
+    return { x: wrapX(w, Math.floor(t.x)), y: wrapY(w, Math.floor(t.y)) };
   }
 
   private pointerDown(e: FederatedPointerEvent) {
@@ -144,7 +177,6 @@ export class Renderer {
   /** Apply the current tool to a tile. */
   private apply(x: number, y: number) {
     const w = this.game.world;
-    if (!inBounds(w, x, y)) return;
     const i = tileIndex(w, x, y);
     const player = this.game.player;
     const tool = this.tool;
@@ -198,6 +230,33 @@ export class Renderer {
     this.drawWalkers(w, now);
     this.drawGhosts(w);
     this.drawNight(w);
+    this.wrapView(w);
+  }
+
+  /**
+   * Keep the camera over the base copy of the map (shifting it by whole periods, which looks the same),
+   * then lay out enough copies of every layer to fill the screen.
+   */
+  private wrapView(w: World) {
+    const { camera, app } = this;
+    const s = camera.scale.x;
+    const local = (sx: number, sy: number) => toTile((sx - camera.x) / s, (sy - camera.y) / s);
+    const mid = local(app.screen.width / 2, app.screen.height / 2);
+    const kx = Math.floor(mid.x / w.width);
+    const ky = Math.floor(mid.y / w.height);
+    if (kx || ky) {
+      const o = vertex(kx * w.width, ky * w.height);
+      camera.position.set(camera.x + o.x * s, camera.y + o.y * s);
+    }
+    const corners = [local(0, 0), local(app.screen.width, 0), local(0, app.screen.height), local(app.screen.width, app.screen.height)];
+    const xs = corners.map((c) => c.x);
+    const ys = corners.map((c) => c.y);
+    // Margins cover footprints that run past the far edge and things drawn upwards (buildings, hogs).
+    const i0 = Math.floor((Math.min(...xs) - 6) / w.width);
+    const i1 = Math.floor((Math.max(...xs) + 6) / w.width);
+    const j0 = Math.floor((Math.min(...ys) - 6) / w.height);
+    const j1 = Math.floor((Math.max(...ys) + 6) / w.height);
+    for (const layer of [this.groundLayer, this.entitiesLayer, this.ghostsLayer, this.walkersLayer]) layer.layout(w.width, w.height, i0, i1, j0, j1);
   }
 
   private diamond(g: Graphics, x: number, y: number, inset = 0) {
@@ -339,11 +398,12 @@ export class Renderer {
       if (!a) {
         a = { fx: k.x, fy: k.y, tx: k.x, ty: k.y, start: now, dur: 1 };
         this.anims.set(k.id, a);
-      } else if (a.tx !== k.x || a.ty !== k.y) {
-        a.fx = a.tx;
-        a.fy = a.ty;
-        a.tx = k.x;
-        a.ty = k.y;
+      } else if (wrapX(w, a.tx) !== k.x || wrapY(w, a.ty) !== k.y) {
+        // Animate the short way round, so a hop across an edge stays one tile long.
+        a.fx = wrapX(w, a.tx);
+        a.fy = wrapY(w, a.ty);
+        a.tx = a.fx + torusDelta(w.width, a.fx, k.x);
+        a.ty = a.fy + torusDelta(w.height, a.fy, k.y);
         a.start = this.game.lastHopAt;
         a.dur = (k.cd + 1) * hopMs;
       }
@@ -371,7 +431,7 @@ export class Renderer {
     const g = this.ghosts.clear();
     for (const cmd of this.game.pending) this.ghostFor(g, w, cmd, 0.45);
     const h = this.hover;
-    if (!h || !inBounds(w, h.x, h.y)) return;
+    if (!h) return;
     const player = this.game.player;
     const tool = this.tool;
     if (tool.kind === 'path') this.ghostFor(g, w, { type: 'path', player, x: h.x, y: h.y, path: tool.path }, 0.6);
@@ -382,7 +442,6 @@ export class Renderer {
   /** Preview of a command: its footprint, red where it cannot go. */
   private ghostFor(g: Graphics, w: World, cmd: Command, alpha: number) {
     const ok = (x: number, y: number, needEmpty: boolean) => {
-      if (!inBounds(w, x, y)) return false;
       const i = tileIndex(w, x, y);
       return w.owner[i] === cmd.player && w.occ[i] === NONE && (!needEmpty || w.path[i] === 0);
     };

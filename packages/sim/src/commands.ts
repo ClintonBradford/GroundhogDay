@@ -4,7 +4,6 @@ import {
   areaFree,
   claim,
   footprint,
-  inBounds,
   isDaytime,
   NONE,
   removeEntity,
@@ -84,7 +83,8 @@ function apply(w: World, cmd: Command): CommandResult {
       if (!def) return { ok: false, reason: 'unknown_building' };
       if (!def.cost) return { ok: false, reason: 'not_for_sale' };
       const fp = footprint(def, cmd.rot);
-      if (!inBounds(w, cmd.x, cmd.y) || !inBounds(w, cmd.x + fp.w - 1, cmd.y + fp.h - 1)) return { ok: false, reason: 'out_of_bounds' };
+      // The world wraps, so any position is on the map; only a footprint bigger than the map cannot fit.
+      if (fp.w > w.width || fp.h > w.height) return { ok: false, reason: 'out_of_bounds' };
       if (!ownsArea(w, p.id, cmd.x, cmd.y, fp.w, fp.h)) return { ok: false, reason: 'not_your_territory' };
       if (!areaFree(w, cmd.x, cmd.y, fp.w, fp.h)) return { ok: false, reason: 'occupied' };
       if (!charge(p, def.id, escalated(def.cost.base, def.cost.step, p.owned[def.id] ?? 0)))
@@ -97,7 +97,6 @@ function apply(w: World, cmd: Command): CommandResult {
     }
 
     case 'path': {
-      if (!inBounds(w, cmd.x, cmd.y)) return { ok: false, reason: 'out_of_bounds' };
       const i = tileIndex(w, cmd.x, cmd.y);
       if (w.owner[i] !== p.id) return { ok: false, reason: 'not_your_territory' };
       if (w.occ[i] !== NONE) return { ok: false, reason: 'occupied' };

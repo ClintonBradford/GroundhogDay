@@ -33,15 +33,15 @@ const bob = await open('Bob');
 await bob.goto(worldUrl);
 await bob.waitForSelector('text=Burrowpedia');
 
-// Alice (seat 1, burrow at 18,18) builds a ring road and a hole. The camera starts centred on her
-// burrow at scale 1 in a 1200×800 viewport.
-const at = (x, y) => ({ x: 600 + (x - y) * 32, y: 400 + (x + y - 36) * 16 });
+// Alice (seat 1, burrow centred on 13,13) builds a ring road and a hole. The camera starts centred on
+// her burrow at scale 1 in a 1200×800 viewport.
+const at = (x, y) => ({ x: 600 + (x - y) * 32, y: 400 + (x + y - 26) * 16 });
 await alice.keyboard.press('3');
 const ring = [];
-for (let x = 16; x <= 20; x++) ring.push([x, 16]);
-for (let y = 17; y <= 20; y++) ring.push([20, y]);
-for (let x = 19; x >= 16; x--) ring.push([x, 20]);
-for (let y = 19; y >= 17; y--) ring.push([16, y]);
+for (let x = 11; x <= 15; x++) ring.push([x, 11]);
+for (let y = 12; y <= 15; y++) ring.push([15, y]);
+for (let x = 14; x >= 11; x--) ring.push([x, 15]);
+for (let y = 14; y >= 12; y--) ring.push([11, y]);
 let p = at(...ring[0]);
 await alice.mouse.move(p.x, p.y);
 await alice.mouse.down();
@@ -51,7 +51,7 @@ for (const t of ring) {
 }
 await alice.mouse.up();
 await alice.keyboard.press('5');
-p = at(15, 18);
+p = at(10, 13);
 await alice.mouse.click(p.x, p.y);
 await alice.keyboard.press('1');
 

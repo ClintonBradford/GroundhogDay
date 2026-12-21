@@ -16,13 +16,16 @@ export const SNAPSHOT_EVERY_CYCLES = 5;
 
 export const MAX_SEATS = 4;
 
-/** Map size and burrow positions for a world with `seats` players: neighbours close enough to trade. */
+/**
+ * Map size and burrow positions for a world with `seats` players. The map wraps (a torus), so burrows on a
+ * 2×2 lattice are 26 tiles from each neighbour in every direction: close enough to trade.
+ */
 export function layoutFor(seats: number) {
   const all = [
-    { x: 18, y: 18 },
-    { x: 34, y: 18 },
-    { x: 18, y: 34 },
-    { x: 34, y: 34 },
+    { x: 13, y: 13 },
+    { x: 39, y: 13 },
+    { x: 13, y: 39 },
+    { x: 39, y: 39 },
   ];
   return { width: 52, height: 52, seats: all.slice(0, seats) };
 }

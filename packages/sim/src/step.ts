@@ -4,13 +4,14 @@ import { projectedIncome } from './ledger.ts';
 import { back, DX, DY, left, right, type Dir } from './geom.ts';
 import {
   cycleLength,
-  inBounds,
   NONE,
   roleAt,
   slotAt,
   spawnWalkers,
   tileIndex,
   workshopAccepts,
+  wrapX,
+  wrapY,
   workshopInputs,
   type Entity,
   type Walker,
@@ -94,7 +95,6 @@ function dawn(w: World) {
 }
 
 function walkable(w: World, x: number, y: number) {
-  if (!inBounds(w, x, y)) return false;
   const i = tileIndex(w, x, y);
   return w.path[i] !== 0 && w.occ[i] === NONE;
 }
@@ -126,8 +126,9 @@ function moveWalkers(w: World) {
     }
     if (d !== null) {
       const from = tileIndex(w, k.x, k.y);
-      const tx = k.x + DX[d];
-      const ty = k.y + DY[d];
+      // Positions are kept normalised; walking off one edge comes back on the opposite one.
+      const tx = wrapX(w, k.x + DX[d]);
+      const ty = wrapY(w, k.y + DY[d]);
       const to = tileIndex(w, tx, ty);
       // Up to maxStack walkers share a tile (they hop on each other), but never two heading the same way.
       if (stack[to]! < rules.maxStack && dirCount[to * 4 + d] === 0) {
@@ -151,9 +152,8 @@ function moveWalkers(w: World) {
 /** Neighbouring entity tiles in priority order: front, right, left. */
 function* neighbours(w: World, k: Walker): Generator<{ e: Entity; x: number; y: number }> {
   for (const d of [k.dir, right(k.dir), left(k.dir)]) {
-    const x = k.x + DX[d];
-    const y = k.y + DY[d];
-    if (!inBounds(w, x, y)) continue;
+    const x = wrapX(w, k.x + DX[d]);
+    const y = wrapY(w, k.y + DY[d]);
     const id = w.occ[tileIndex(w, x, y)]!;
     if (id === NONE) continue;
     yield { e: w.entities[id]!, x, y };
@@ -164,15 +164,15 @@ function* neighbours(w: World, k: Walker): Generator<{ e: Entity; x: number; y: 
 function interact(w: World, k: Walker) {
   if (k.carry !== NONE) {
     for (const { e, x, y } of neighbours(w, k)) {
-      const role = roleAt(e, x, y);
+      const role = roleAt(w, e, x, y);
       if (role === 'sell') {
         // Visible sales are for show; money comes from the reconciled day (see pay).
         if (w.ledger) w.ledger[e.owner]! += w.content.values[k.carry]!;
         k.carry = NONE;
         return;
       }
-      if (role === 'in' && e.slots[slotAt(e, x, y)] === NONE && workshopAccepts(w, e, k.carry)) {
-        e.slots[slotAt(e, x, y)] = k.carry;
+      if (role === 'in' && e.slots[slotAt(w, e, x, y)] === NONE && workshopAccepts(w, e, k.carry)) {
+        e.slots[slotAt(w, e, x, y)] = k.carry;
         k.carry = NONE;
         return;
       }
@@ -187,7 +187,7 @@ function interact(w: World, k: Walker) {
       k.carry = good;
       return;
     }
-    if (roleAt(e, x, y) === 'out' && e.output !== NONE) {
+    if (roleAt(w, e, x, y) === 'out' && e.output !== NONE) {
       k.carry = e.output;
       e.output = NONE;
       return;

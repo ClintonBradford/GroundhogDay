@@ -52,6 +52,11 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
 
 ## 4. Map and territory
 
+- **[D] The world is a torus:** it wraps in both x and y, so it has no edges.
+  - Paths, walking, territory radii and buildings all carry on across the wrap.
+  - A building's footprint may straddle the wrap, and its input and output tiles work from either side.
+  - Positions are stored normalised to the map; only a footprint larger than the map is refused.
+  - Shared worlds space their burrows evenly around the torus, 26 tiles apart on a 52×52 map.
 - **Frozen ground:** the world starts covered in snow. Each player's heat towers (the original's fire towers) melt a radius around them. That radius is the player's territory and reveals the nodes inside it [W].
 - **Abandoned land:** other players can vote to remove an abandoned player's tower; three votes are needed [W]. This frees land and altars held by players who have left.
 - **Nodes [W]:**

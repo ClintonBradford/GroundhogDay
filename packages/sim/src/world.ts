@@ -133,22 +133,37 @@ export const dayOf = (w: World) => Math.floor(w.tick / cycleLength(w));
 export const phaseOf = (w: World) => w.tick % cycleLength(w);
 export const isDaytime = (w: World) => phaseOf(w) < w.content.src.rules.hopsPerDay;
 
-export const tileIndex = (w: World, x: number, y: number) => y * w.width + x;
-export const inBounds = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < w.width && y < w.height;
+/**
+ * The world is a torus: it wraps in both x and y. Any integer coordinates name a tile; these normalise them.
+ */
+export const wrapX = (w: { width: number }, x: number) => ((x % w.width) + w.width) % w.width;
+export const wrapY = (w: { height: number }, y: number) => ((y % w.height) + w.height) % w.height;
+export const tileIndex = (w: World, x: number, y: number) => wrapY(w, y) * w.width + wrapX(w, x);
+
+/** Shortest signed offset from a to b on a ring of length n, in [-n/2, n/2). */
+export function torusDelta(n: number, a: number, b: number) {
+  const d = (((b - a) % n) + n) % n;
+  return d >= n / 2 ? d - n : d;
+}
 
 /** Placed footprint of a building definition at a rotation. */
 export function footprint(def: { w: number; h: number; roles: TileRole[] }, rot: number) {
   return rotateGrid(def.roles, def.w, def.h, rot);
 }
 
+/** Row-major index within an entity's footprint of world tile (x, y), allowing for footprints that wrap. */
+function localIndex(w: World, e: Entity, x: number, y: number) {
+  return wrapY(w, y - e.y) * e.w + wrapX(w, x - e.x);
+}
+
 /** Role of an entity's tile at world (x, y). */
-export function roleAt(e: Entity, x: number, y: number): TileRole {
-  return e.roles[(y - e.y) * e.w + (x - e.x)]!;
+export function roleAt(w: World, e: Entity, x: number, y: number): TileRole {
+  return e.roles[localIndex(w, e, x, y)]!;
 }
 
 /** Slot index of an 'in' tile at world (x, y). */
-export function slotAt(e: Entity, x: number, y: number): number {
-  const at = (y - e.y) * e.w + (x - e.x);
+export function slotAt(w: World, e: Entity, x: number, y: number): number {
+  const at = localIndex(w, e, x, y);
   let slot = 0;
   for (let i = 0; i < at; i++) if (e.roles[i] === 'in') slot++;
   return slot;
@@ -191,8 +206,9 @@ export function addEntity(
     id: w.nextEntityId++,
     def: init.def,
     kind: init.kind,
-    x: init.x,
-    y: init.y,
+    // The anchor (top-left at rotation 0) is stored normalised; the footprint may run across an edge.
+    x: wrapX(w, init.x),
+    y: wrapY(w, init.y),
     w: fp.w,
     h: fp.h,
     rot: init.rot,
@@ -219,33 +235,30 @@ export function removeEntity(w: World, e: Entity) {
   w.entities[e.id] = undefined;
 }
 
-/** Is the rectangle in bounds and free of entities and paths? */
+/** Is the rectangle (which may wrap) free of entities and paths? */
 export function areaFree(w: World, x: number, y: number, ww: number, hh: number): boolean {
+  if (ww > w.width || hh > w.height) return false;
   for (let ty = y; ty < y + hh; ty++)
     for (let tx = x; tx < x + ww; tx++) {
-      if (!inBounds(w, tx, ty)) return false;
       const i = tileIndex(w, tx, ty);
       if (w.occ[i] !== NONE || w.path[i] !== 0) return false;
     }
   return true;
 }
 
-/** Claim unclaimed tiles within `radius` of (cx, cy) for a player. Earlier claims keep their tiles. */
+/** Claim unclaimed tiles within `radius` of (cx, cy) for a player, wrapping across edges. Earlier claims keep their tiles. */
 export function claim(w: World, player: number, cx: number, cy: number, radius: number) {
   const r2 = radius * radius;
-  for (let y = cy - radius; y <= cy + radius; y++)
-    for (let x = cx - radius; x <= cx + radius; x++) {
-      if (!inBounds(w, x, y)) continue;
-      const dx = x - cx;
-      const dy = y - cy;
-      const i = tileIndex(w, x, y);
+  for (let dy = -radius; dy <= radius; dy++)
+    for (let dx = -radius; dx <= radius; dx++) {
+      const i = tileIndex(w, cx + dx, cy + dy);
       if (dx * dx + dy * dy <= r2 && w.owner[i] === NONE) w.owner[i] = player;
     }
 }
 
-/** Is (x, y) within `d` tiles (in both axes) of any player's starting burrow centre? */
-function nearBurrow(centres: Array<{ x: number; y: number }>, x: number, y: number, d: number) {
-  return centres.some((c) => Math.abs(c.x - x) <= d && Math.abs(c.y - y) <= d);
+/** Is (x, y) within `d` tiles (in both axes, around the torus) of any player's starting burrow centre? */
+function nearBurrow(w: World, centres: Array<{ x: number; y: number }>, x: number, y: number, d: number) {
+  return centres.some((c) => Math.abs(torusDelta(w.width, c.x, x)) <= d && Math.abs(torusDelta(w.height, c.y, y)) <= d);
 }
 
 export function placeNode(w: World, nodeId: string, x: number, y: number): Entity {
@@ -324,7 +337,7 @@ export function createWorld(opts: CreateWorldOptions): World {
           for (let tries = 0; tries < 50; tries++) {
             const x = p.x + r.int(towerRadius * 2 + 1) - towerRadius;
             const y = p.y + r.int(towerRadius * 2 + 1) - towerRadius;
-            if (areaFree(w, x, y, 1, 1) && w.owner[tileIndex(w, x, y)] !== NONE && !nearBurrow(opts.players, x, y, 2)) {
+            if (areaFree(w, x, y, 1, 1) && w.owner[tileIndex(w, x, y)] !== NONE && !nearBurrow(w, opts.players, x, y, 2)) {
               placeNode(w, id, x, y);
               break;
             }
@@ -334,7 +347,7 @@ export function createWorld(opts: CreateWorldOptions): World {
       if (r.int(100) >= 3) continue;
       const x = i % w.width;
       const y = Math.floor(i / w.width);
-      if (areaFree(w, x, y, 1, 1) && !nearBurrow(opts.players, x, y, 2)) placeNode(w, nodeIds[r.int(nodeIds.length)]!, x, y);
+      if (areaFree(w, x, y, 1, 1) && !nearBurrow(w, opts.players, x, y, 2)) placeNode(w, nodeIds[r.int(nodeIds.length)]!, x, y);
     }
   }
   return w;
