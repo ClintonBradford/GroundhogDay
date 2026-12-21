@@ -59,7 +59,7 @@ Bandwidth is about one small record per player action, regardless of how many cr
 
 ### Offline progress (to be designed)
 
-Worlds keep running while nobody is connected. `docs/RULES.md` §2 notes that, with no new commands, every day plays out exactly like the one before. Dawn resets resource nodes and walkers, and nothing is random. Offline catch-up can therefore simulate one day and multiply its results. The full design, including scheduled wake-ups at day boundaries and the "while you were away" view, is still to be written.
+Worlds keep running while nobody is connected. Income is the reconciled day (`docs/RULES.md` §2): what a whole day earns with the current layout, a pure function of that layout, paid out every few seconds. With no commands arriving offline, catch-up is the elapsed time × that rate. No simulation is needed beyond computing one day. The full design, including scheduled wake-ups at day boundaries and the "while you were away" view, is still to be written.
 
 ## Inputs
 - `inspiration/recipedia/recipedia-compressed.js`: a Wayback Machine capture of the fan recipedia, the newest content version we have.

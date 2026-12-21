@@ -5,8 +5,10 @@ import {
   claim,
   footprint,
   inBounds,
+  isDaytime,
   NONE,
   removeEntity,
+  spawnWalkers,
   tileIndex,
   type Player,
   type World,
@@ -66,6 +68,12 @@ function charge(p: Player, key: string, cost: number): boolean {
  * checks that depend on simulated state (money) can only be judged here, when the command takes effect.
  */
 export function applyCommand(w: World, cmd: Command): CommandResult {
+  const result = apply(w, cmd);
+  if (result.ok) w.layoutVersion++;
+  return result;
+}
+
+function apply(w: World, cmd: Command): CommandResult {
   const p = w.players[cmd.player];
   if (!p) return { ok: false, reason: 'unknown_player' };
   const c = w.content;
@@ -81,7 +89,9 @@ export function applyCommand(w: World, cmd: Command): CommandResult {
       if (!areaFree(w, cmd.x, cmd.y, fp.w, fp.h)) return { ok: false, reason: 'occupied' };
       if (!charge(p, def.id, escalated(def.cost.base, def.cost.step, p.owned[def.id] ?? 0)))
         return { ok: false, reason: 'insufficient_funds' };
-      addEntity(w, { def: def.id, kind: def.kind, x: cmd.x, y: cmd.y, rot: cmd.rot, owner: p.id, w0: def.w, h0: def.h, roles0: def.roles });
+      const e = addEntity(w, { def: def.id, kind: def.kind, x: cmd.x, y: cmd.y, rot: cmd.rot, owner: p.id, w0: def.w, h0: def.h, roles0: def.roles });
+      // A hole built during the day puts its groundhogs out at once (RULES §2).
+      if (def.kind === 'home' && isDaytime(w)) spawnWalkers(w, e);
       if (def.kind === 'tower') claim(w, p.id, cmd.x, cmd.y, def.radius);
       return { ok: true };
     }
@@ -119,6 +129,7 @@ export function applyCommand(w: World, cmd: Command): CommandResult {
       if (e.owner !== p.id) return { ok: false, reason: 'not_yours' };
       if (e.kind === 'burrow' || e.kind === 'tower' || e.kind === 'node') return { ok: false, reason: 'cannot_demolish' };
       removeEntity(w, e);
+      if (e.kind === 'home') w.walkers = w.walkers.filter((k) => k.home !== e.id);
       p.owned[e.def] = Math.max(0, (p.owned[e.def] ?? 0) - 1);
       return { ok: true };
     }

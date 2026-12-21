@@ -16,7 +16,7 @@ Where sources conflict, the newer one wins.
 1. Each player clears frozen ground in a shared world, which reveals resource nodes.
 2. The player lays paths and places homes. Groundhogs come out of their homes each morning and walk the paths, following a fixed rule.
 3. Groundhogs pick up raw goods from nodes and carry them into workshops. A workshop turns its inputs into a more valuable good.
-4. Goods delivered to the player's burrow (the original's castle) are sold, and income accrues per day.
+4. Goods delivered to the player's burrow (the original's castle) are sold. Income is measured per day and paid out continuously (§2).
 5. Income buys more buildings, which cost more with each one built.
 6. Special deliveries to shrines and boss altars unlock world buffs and new building types.
 7. Players depend on each other, because some materials are unique to each player.
@@ -28,11 +28,13 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
 - **The day is the unit of play [W].** At dawn every resource node respawns and groundhogs leave their homes. At dusk they vanish, and a short night passes.
 - **Length:** a day is about 90 s, then a night of about 10 s, so about 36 days per real hour [W]. A world lasts 4 real days, about 3,450 in-game days [P].
 - **Ticks:** the simulation tick is one "hop". One day is 148 hops [W].
-- **Income** is the total sale value of goods sold during the day, shown as "+X per day" [W].
-- **[D] Days are deterministic and repeat.** Each dawn resets nodes and walkers, and movement has no randomness. So a day with no new commands plays out exactly like the previous one.
-  - This is the natural period for offline fast-forward: simulate one day, then multiply.
-  - It replaces the general loop detection in our earlier plan.
-  - Remaining state that carries over between days, such as partly filled workshop buffers, needs a decision `[OPEN]`: clear it at dawn (simplest, fully periodic) or carry it over.
+- **Layout changes take effect at once.** New roads are walkable immediately, and a hole built during the day puts its groundhog out straight away. Demolishing a hole sends its groundhog home. The visible day just carries on with the new layout.
+- **Income comes from the reconciled day.** A day's income is the total sale value of what one *whole* day, from dawn, would sell with the layout as it stands now. It is shown as "+X per day" [W]. The partly built visible day does not set the income; it matches the reconciled day only from the next dawn.
+  - It is paid out every 8 hops (about 5 s), each payment a prorated share of the full day and night cycle at the current layout's rate. A layout left unchanged for a whole cycle earns exactly one day's income. A layout finished late in the day earns only for the rest of that day.
+  - Visible sales are for show and credit nothing themselves.
+  - [D] Income is a pure function of the layout, so every client computes the same figure, and offline catch-up multiplies it with no simulation beyond one day.
+- **[D] Days are deterministic and repeat.** Each dawn resets nodes, walkers and workshop slots, and movement has no randomness. So a day with no new commands plays out exactly like the previous one, and like the reconciled day.
+  - The reconciled day always starts from a fresh dawn, so nothing carried over from earlier days affects income.
 
 ## 3. Walkers (groundhogs, and later carts)
 

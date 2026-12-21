@@ -52,6 +52,8 @@ export function fromSnapshot(content: CheckedContent, s: Snapshot): World {
     players: snap.players,
     walkers: snap.walkers,
     events: [],
+    layoutVersion: 0,
+    ledger: null,
   };
   for (const e of snap.entities) {
     w.entities[e.id] = e;

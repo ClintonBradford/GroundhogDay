@@ -4,3 +4,4 @@ export * from './world.ts';
 export * from './commands.ts';
 export * from './step.ts';
 export * from './snapshot.ts';
+export * from './ledger.ts';

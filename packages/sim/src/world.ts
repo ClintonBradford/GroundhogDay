@@ -57,8 +57,8 @@ export interface Player {
   level: number;
   /** The good index of this player's special good. */
   special: number;
-  /** Sales so far today, and the total for the previous day. */
-  dayIncome: number;
+  /** Income paid so far in the current day+night cycle, and the total for the previous one. */
+  paidToday: number;
   lastDayIncome: number;
 }
 
@@ -122,6 +122,10 @@ export interface World {
   walkers: Walker[];
   /** Diagnostics for the UI; not part of the hashed state. */
   events: SimEvent[];
+  /** Bumped by every applied command; keys the income projection cache. Not hashed. */
+  layoutVersion: number;
+  /** When set, sales are tallied here per player (used by the reconciled-day simulation in ledger.ts). */
+  ledger: number[] | null;
 }
 
 export const cycleLength = (w: World) => w.content.src.rules.hopsPerDay + w.content.src.rules.nightHops;
@@ -204,6 +208,12 @@ export function addEntity(
   return e;
 }
 
+/** Put a home's groundhogs out on its tile, facing its exit. */
+export function spawnWalkers(w: World, home: Entity) {
+  const n = w.content.buildings.get(home.def)?.walkers ?? 0;
+  for (let k = 0; k < n; k++) w.walkers.push({ id: w.nextWalkerId++, x: home.x, y: home.y, dir: home.rot, cd: 0, carry: NONE, home: home.id });
+}
+
 export function removeEntity(w: World, e: Entity) {
   for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = NONE;
   w.entities[e.id] = undefined;
@@ -231,6 +241,11 @@ export function claim(w: World, player: number, cx: number, cy: number, radius: 
       const i = tileIndex(w, x, y);
       if (dx * dx + dy * dy <= r2 && w.owner[i] === NONE) w.owner[i] = player;
     }
+}
+
+/** Is (x, y) within `d` tiles (in both axes) of any player's starting burrow centre? */
+function nearBurrow(centres: Array<{ x: number; y: number }>, x: number, y: number, d: number) {
+  return centres.some((c) => Math.abs(c.x - x) <= d && Math.abs(c.y - y) <= d);
 }
 
 export function placeNode(w: World, nodeId: string, x: number, y: number): Entity {
@@ -267,6 +282,8 @@ export function createWorld(opts: CreateWorldOptions): World {
     players: [],
     walkers: [],
     events: [],
+    layoutVersion: 0,
+    ledger: null,
   };
   const r = rng(opts.seed);
   const burrow = [...content.buildings.values()].find((b) => b.kind === 'burrow');
@@ -287,7 +304,7 @@ export function createWorld(opts: CreateWorldOptions): World {
       owned: {},
       level: 0,
       special: specials.length ? specials[id % specials.length]! : NONE,
-      dayIncome: 0,
+      paidToday: 0,
       lastDayIncome: 0,
     });
     const bx = p.x - Math.floor(burrow.w / 2);
@@ -297,6 +314,7 @@ export function createWorld(opts: CreateWorldOptions): World {
     claim(w, id, p.x, p.y, towerRadius);
   });
 
+  // Nodes keep clear of the tiles right around each burrow, where the first roads go.
   if (opts.generateNodes ?? true) {
     const nodeIds = [...content.nodes.keys()];
     // A guaranteed handful of every node type in each territory, then light scatter elsewhere.
@@ -306,7 +324,7 @@ export function createWorld(opts: CreateWorldOptions): World {
           for (let tries = 0; tries < 50; tries++) {
             const x = p.x + r.int(towerRadius * 2 + 1) - towerRadius;
             const y = p.y + r.int(towerRadius * 2 + 1) - towerRadius;
-            if (areaFree(w, x, y, 1, 1) && w.owner[tileIndex(w, x, y)] !== NONE) {
+            if (areaFree(w, x, y, 1, 1) && w.owner[tileIndex(w, x, y)] !== NONE && !nearBurrow(opts.players, x, y, 2)) {
               placeNode(w, id, x, y);
               break;
             }
@@ -316,7 +334,7 @@ export function createWorld(opts: CreateWorldOptions): World {
       if (r.int(100) >= 3) continue;
       const x = i % w.width;
       const y = Math.floor(i / w.width);
-      if (areaFree(w, x, y, 1, 1)) placeNode(w, nodeIds[r.int(nodeIds.length)]!, x, y);
+      if (areaFree(w, x, y, 1, 1) && !nearBurrow(opts.players, x, y, 2)) placeNode(w, nodeIds[r.int(nodeIds.length)]!, x, y);
     }
   }
   return w;

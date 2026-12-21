@@ -84,6 +84,8 @@ export const Rules = z.object({
   /** Most walkers that can share a tile (they hop on top of each other). */
   maxStack: z.number().int().min(1),
   clearWorkshopsAtDawn: z.boolean(),
+  /** Income is paid out every this many hops, prorated from the reconciled day. */
+  payoutHops: z.number().int().positive(),
   startingMoney: z.number().int().min(0),
   /** Value used for an ANY_SPECIAL recipe input when deriving crafted values. */
   specialInputValue: z.number().int().positive(),

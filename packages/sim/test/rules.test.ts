@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCommand, NONE, step } from '../src/index.ts';
+import { applyCommand, NONE, projectedIncome, step } from '../src/index.ts';
 import { addWalker, lay, placeNode, row, testWorld } from './helpers.ts';
 
 /** Hops a walker spends on tiles x=3..5 of row 5, entering from a flagstone tile at x=2. */
@@ -162,5 +162,60 @@ describe('commands', () => {
     const ws = w.entities.find((e) => e?.kind === 'workshop')!;
     // Rotated a quarter turn clockwise, the output tile moves from bottom-right to bottom-left.
     expect(ws.roles).toEqual(['in', 'in', 'out', 'in']);
+  });
+});
+
+describe('reconciled day (RULES §2)', () => {
+  /** The harvest scene from above, but the hole is built at `buildPhase` hops into day 0. */
+  function scene(buildPhase: number) {
+    const w = testWorld();
+    lay(w, 'flagstone', row(8, 8, 12));
+    placeNode(w, 'shrub', 8, 7);
+    for (let t = 0; t < buildPhase; t++) step(w);
+    step(w, [{ type: 'build', player: 0, building: 'home', x: 7, y: 8, rot: 1 }]);
+    return w;
+  }
+
+  it('a hole built mid-day puts its groundhog out at once', () => {
+    const w = scene(100);
+    expect(w.walkers).toHaveLength(1);
+  });
+
+  it("values the day by the final layout, however late in the day it was built", () => {
+    for (const phase of [0, 100, 146]) expect(projectedIncome(scene(phase))).toEqual([45]);
+  });
+
+  it('pays the day out in instalments every few hops, prorated from the reconciled day', () => {
+    const w = scene(0);
+    const start = w.players[0]!.money;
+    const paid = () => w.players[0]!.money - start;
+    // scene(0) has run 1 hop; payouts land at the start of hops 8, 16, ...
+    while (w.tick <= 8) step(w);
+    expect(paid()).toBe(Math.floor((45 * 8) / 164));
+    while (w.tick <= 16) step(w);
+    expect(paid()).toBe(Math.floor((45 * 16) / 164));
+    // A whole cycle with an unchanged layout pays exactly one day's income.
+    while (w.tick <= 164) step(w);
+    expect(paid()).toBe(45);
+    expect(w.players[0]!.lastDayIncome).toBe(45);
+  });
+
+  it('a layout finished late in the day only earns for the rest of that day', () => {
+    const earned = [0, 100, 146].map((phase) => {
+      const w = scene(phase);
+      const start = w.players[0]!.money;
+      while (w.tick <= 164) step(w);
+      return w.players[0]!.money - start;
+    });
+    // Payouts cover whole 8-hop windows, so a late build is paid from the start of its window.
+    expect(earned).toEqual([45, 45 - Math.floor((45 * 96) / 164), 45 - Math.floor((45 * 144) / 164)]);
+  });
+
+  it('demolishing a hole sends its groundhog home', () => {
+    const w = scene(10);
+    const home = w.entities.find((e) => e?.kind === 'home')!;
+    step(w, [{ type: 'demolish', player: 0, id: home.id }]);
+    expect(w.walkers).toHaveLength(0);
+    expect(projectedIncome(w)).toEqual([0]);
   });
 });

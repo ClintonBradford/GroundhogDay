@@ -18,7 +18,9 @@ export function Game() {
     let cancelled = false;
     (async () => {
       const [{ LocalGame }, { Renderer }] = await Promise.all([import('#/game/local-game.ts'), import('#/game/renderer.ts')]);
-      const g = new LocalGame();
+      // ?seed=N gives a reproducible map (used by the smoke test).
+      const seed = Number(new URLSearchParams(window.location.search).get('seed'));
+      const g = new LocalGame(Number.isFinite(seed) && seed > 0 ? seed : undefined);
       const r = await Renderer.create(host.current!, g, { onSelect: setSelected });
       if (cancelled) {
         r.destroy();

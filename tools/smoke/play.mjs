@@ -2,7 +2,7 @@
 // Usage: node tools/smoke/play.mjs [url] [outDir]   (uses the installed Microsoft Edge)
 import { chromium } from 'playwright-core';
 
-const url = process.argv[2] ?? 'http://localhost:3000';
+const url = process.argv[2] ?? 'http://localhost:3000/?seed=7';
 const out = process.argv[3] ?? '.';
 const browser = await chromium.launch({ channel: 'msedge' });
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -39,12 +39,17 @@ await page.keyboard.press('1');
 await page.waitForTimeout(1500);
 await page.screenshot({ path: `${out}/2-built.png` });
 
-// Fast-forward a couple of days at 16x.
+// Fast-forward at 16x; income should trickle in every few seconds of game time.
+const moneyPanel = page.locator('.hud-top .panel').nth(1);
+const readMoney = async () => Number((await moneyPanel.innerText()).split('\n')[0].replace(/[^0-9]/g, ''));
+const before = await readMoney();
 await page.getByText('16×').click();
-await page.waitForTimeout(4000);
+await page.waitForTimeout(2000);
+const during = await readMoney();
 await page.screenshot({ path: `${out}/3-running.png` });
 await page.waitForTimeout(9000);
-const money = await page.locator('.hud-top .panel').nth(1).innerText();
+const money = await moneyPanel.innerText();
+const incomeFlows = during > before && (await readMoney()) > during;
 await page.screenshot({ path: `${out}/4-later.png` });
 
 // Inspect the burrow and open the Burrowpedia.
@@ -54,5 +59,6 @@ const inspector = await page.locator('.inspector').innerText().catch(() => '(no 
 await page.getByText('Burrowpedia').click();
 await page.screenshot({ path: `${out}/5-burrowpedia.png` });
 
-console.log(JSON.stringify({ money, inspector, errors }, null, 2));
+console.log(JSON.stringify({ money, incomeFlows, inspector, errors }, null, 2));
+if (!incomeFlows || errors.length) process.exitCode = 1;
 await browser.close();

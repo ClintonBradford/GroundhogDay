@@ -74,6 +74,7 @@ export const starterContent: ContentInput = {
     speedupPenaltyHops: 1,
     maxStack: 2,
     clearWorkshopsAtDawn: true,
+    payoutHops: 8,
     startingMoney: 20000,
     specialInputValue: 40,
   },

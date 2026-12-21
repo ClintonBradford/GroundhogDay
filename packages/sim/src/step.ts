@@ -1,5 +1,6 @@
 import { ANY_SPECIAL } from '@groundhog/content';
 import { applyCommand, type Command, type Scheduled } from './commands.ts';
+import { projectedIncome } from './ledger.ts';
 import { back, DX, DY, left, right, type Dir } from './geom.ts';
 import {
   cycleLength,
@@ -7,6 +8,7 @@ import {
   NONE,
   roleAt,
   slotAt,
+  spawnWalkers,
   tileIndex,
   workshopAccepts,
   workshopInputs,
@@ -17,14 +19,24 @@ import {
 
 /**
  * Advance the world by one hop. Order within a hop (docs/RULES.md §5):
- *  1. dawn or dusk transitions;
+ *  1. income payout (every payoutHops), then dawn or dusk;
  *  2. this hop's commands, in server order;
  *  3. walkers, in id order: move, then drop off or pick up one good;
  *  4. workshops with complete inputs consume them; products are available from the next hop.
  */
 export function step(w: World, commands: readonly Command[] = []) {
   const rules = w.content.src.rules;
-  const phase = w.tick % cycleLength(w);
+  const cycle = cycleLength(w);
+  const phase = w.tick % cycle;
+  if (phase > 0 && phase % rules.payoutHops === 0) pay(w, phase - rules.payoutHops, phase);
+  if (phase === 0 && w.tick > 0) {
+    // Settle the tail of the previous cycle, then roll the daily totals over.
+    pay(w, Math.floor((cycle - 1) / rules.payoutHops) * rules.payoutHops, cycle);
+    for (const p of w.players) {
+      p.lastDayIncome = p.paidToday;
+      p.paidToday = 0;
+    }
+  }
   if (phase === 0) dawn(w);
   if (phase === rules.hopsPerDay) w.walkers = [];
 
@@ -51,11 +63,24 @@ export function advance(w: World, log: readonly Scheduled[], toTick: number) {
   }
 }
 
-function dawn(w: World) {
+/**
+ * Pay each player the share of the reconciled day (ledger.ts) for cycle phases [from, to).
+ * Payouts use the layout as it stands now, and a cycle with an unchanged layout pays exactly one day's income.
+ */
+function pay(w: World, from: number, to: number) {
+  // The reconciled-day simulation itself only tallies sales; it never pays anyone.
+  if (w.ledger) return;
+  const cycle = cycleLength(w);
+  const income = projectedIncome(w);
   for (const p of w.players) {
-    if (w.tick > 0) p.lastDayIncome = p.dayIncome;
-    p.dayIncome = 0;
+    const day = income[p.id]!;
+    const amount = Math.floor((day * to) / cycle) - Math.floor((day * from) / cycle);
+    p.money += amount;
+    p.paidToday += amount;
   }
+}
+
+function dawn(w: World) {
   w.walkers = [];
   const clear = w.content.src.rules.clearWorkshopsAtDawn;
   for (const e of w.entities) {
@@ -64,10 +89,7 @@ function dawn(w: World) {
     else if (e.kind === 'workshop' && clear) {
       e.slots.fill(NONE);
       e.output = NONE;
-    } else if (e.kind === 'home') {
-      const n = w.content.buildings.get(e.def)!.walkers;
-      for (let k = 0; k < n; k++) w.walkers.push({ id: w.nextWalkerId++, x: e.x, y: e.y, dir: e.rot, cd: 0, carry: NONE, home: e.id });
-    }
+    } else if (e.kind === 'home') spawnWalkers(w, e);
   }
 }
 
@@ -144,10 +166,8 @@ function interact(w: World, k: Walker) {
     for (const { e, x, y } of neighbours(w, k)) {
       const role = roleAt(e, x, y);
       if (role === 'sell') {
-        const p = w.players[e.owner]!;
-        const value = w.content.values[k.carry]!;
-        p.money += value;
-        p.dayIncome += value;
+        // Visible sales are for show; money comes from the reconciled day (see pay).
+        if (w.ledger) w.ledger[e.owner]! += w.content.values[k.carry]!;
         k.carry = NONE;
         return;
       }

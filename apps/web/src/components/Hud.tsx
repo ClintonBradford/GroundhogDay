@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_SPECIAL, variantAt } from '@groundhog/content';
-import { NONE, type Dir } from '@groundhog/sim';
+import { NONE, projectedIncome, type Dir } from '@groundhog/sim';
 import type { LocalGame } from '#/game/local-game.ts';
 import { goodColour } from '#/game/palette.ts';
 import { sameTool, TOOLS, type Tool } from '#/game/tools.ts';
@@ -58,7 +58,7 @@ export function Hud({ game, tool, onTool, rot, onRotate, selected, onSelect }: P
         <div className="panel">
           <strong>🌰 {fmt(p.money)}</strong>
           <div className="muted">
-            today +{fmt(p.dayIncome)} · yesterday +{fmt(p.lastDayIncome)}
+            +{fmt(projectedIncome(w)[game.player]!)} per day · yesterday +{fmt(p.lastDayIncome)}
           </div>
         </div>
         <div className="panel speeds" role="radiogroup" aria-label="Speed">
