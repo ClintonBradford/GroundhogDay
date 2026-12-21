@@ -1,0 +1,33 @@
+# Rendered into kubernetes-apps with:
+#   kubernetes-apps/scripts/render-app.sh ../GroundhogDay/values.yaml
+# See kubernetes-apps/charts/container-deploy/VALUES.md for the full schema.
+#
+# Environments (public app). Each image is built with its environment's Convex cloud
+# deployment URL baked in (see .github/workflows/ci.yml):
+#   live  https://groundhogday.clintonbradford.com        highest release tag (1.2.3) -> Convex prod
+#   dev   https://groundhogday.dev.clintonbradford.com    :main, pinned by digest     -> Convex dev
+#   PR    https://groundhogday-<n>.pr.clintonbradford.com  :pr-<n>-<sha8>, PRs labelled "preview"
+#                                                         -> Convex preview deployment pr-<n>
+app:
+  name: groundhogday     # must equal the GitHub repo name (GitHub ignores case)
+  scope: misc
+  public: true
+
+# No app secrets: the server holds none, and Convex deploy keys stay in GitHub Actions.
+# The image's USER is "node", uid 1000: the chart's default podSecurityContext.
+
+containers:
+  - framework: none
+    # Server-side rendering only; the game runs in the browser against Convex.
+    resources:
+      requests:
+        cpu: 25m
+        memory: 96Mi
+        ephemeral-storage: 50Mi
+      limits:
+        cpu: 500m
+        memory: 384Mi
+        ephemeral-storage: 100Mi
+    probes:
+      liveness: /healthz
+      readiness: /healthz

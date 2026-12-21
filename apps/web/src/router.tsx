@@ -6,9 +6,7 @@ import { ConvexProvider } from 'convex/react';
 import { routeTree } from './routeTree.gen';
 
 export function getRouter() {
-  const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
-  if (!convexUrl) console.error('VITE_CONVEX_URL is not set; run `pnpm dev` so Convex writes .env.local');
-  const convexQueryClient = new ConvexQueryClient(convexUrl ?? 'http://127.0.0.1:3210');
+  const convexQueryClient = new ConvexQueryClient(convexUrl());
   const queryClient: QueryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -29,6 +27,18 @@ export function getRouter() {
   });
   setupRouterSsrQueryIntegration({ router, queryClient });
   return router;
+}
+
+/**
+ * Where the Convex backend is, fixed at build time. In development `convex dev` writes
+ * VITE_CONVEX_URL to .env.local; CI passes the URL of the environment's Convex cloud
+ * deployment into the image build (see Dockerfile and .github/workflows/container.yml).
+ */
+function convexUrl(): string {
+  const url = import.meta.env.VITE_CONVEX_URL as string | undefined;
+  if (url) return url;
+  console.error('VITE_CONVEX_URL is not set; run `pnpm dev` so Convex writes .env.local');
+  return 'http://127.0.0.1:3210';
 }
 
 declare module '@tanstack/react-router' {

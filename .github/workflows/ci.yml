@@ -1,13 +1,149 @@
 name: CI
+# Tests every push and PR. For main, release tags and PRs labelled "preview", also pushes the
+# Convex functions and the web image, following the CI contract of kubernetes-apps'
+# container-deploy chart:
+#
+#   event                     image tag            Convex deployment      deploy key secret
+#   push to main              :main                dev                    CONVEX_DEPLOY_KEY_DEV
+#   tag v1.2.3 / 1.2.3        :1.2.3               production             CONVEX_DEPLOY_KEY_LIVE
+#   PR #n labelled preview    :pr-<n>-<sha8>       preview "pr-<n>"       CONVEX_DEPLOY_KEY_PREVIEW
+#
+# Argo CD Image Updater moves dev to each new :main and live to the highest release tag; the
+# pull-request generator deploys each labelled PR's :pr-<n>-<head sha8>.
 on:
   push:
+    branches: ['**']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', '[0-9]+.[0-9]+.[0-9]+']
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE_NAME: groundhogday
+  # The cluster is Raspberry Pi 4 (arm64). The build stage runs natively; only the runtime
+  # dependency install runs under QEMU.
+  PLATFORMS: linux/arm64
+
 jobs:
   test:
+    # A labelled event only matters for building a preview; its commit was already tested.
+    if: github.event.action != 'labeled'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+
+  image:
+    needs: test
+    # always() lets a labelled event (which skips test) through; failures still stop it.
+    if: >-
+      always() && needs.test.result != 'failure' && needs.test.result != 'cancelled' && (
+        (github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')) ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         contains(github.event.pull_request.labels.*.name, 'preview') &&
+         (github.event.action != 'labeled' || github.event.label.name == 'preview')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose tag and Convex deployment
+        id: env
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          if [ "$EVENT" = pull_request ]; then
+            tag="pr-$PR-${HEAD_SHA:0:8}"; target=PREVIEW; preview="pr-$PR"
+          elif [ "$REF_TYPE" = tag ]; then
+            tag="${REF_NAME#v}"; target=LIVE; preview=
+          else
+            tag=main; target=DEV; preview=
+          fi
+          {
+            echo "image=ghcr.io/$owner/$IMAGE_NAME"
+            echo "tag=$tag"
+            echo "target=$target"
+            echo "preview=$preview"
+          } >> "$GITHUB_OUTPUT"
+          echo "ghcr.io/$owner/$IMAGE_NAME:$tag against Convex $target ${preview}"
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Functions first: the image needs the deployment's URL, and a new client must not
+      # reach a backend without its functions. Schema changes must therefore stay
+      # compatible with the previous image until it rolls over (Image Updater lags a few
+      # minutes).
+      - name: Push Convex functions
+        id: convex
+        working-directory: apps/web
+        shell: bash
+        env:
+          TARGET: ${{ steps.env.outputs.target }}
+          PREVIEW: ${{ steps.env.outputs.preview }}
+          TAG: ${{ steps.env.outputs.tag }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CONVEX_DEPLOY_KEY: ${{ secrets[format('CONVEX_DEPLOY_KEY_{0}', steps.env.outputs.target)] }}
+        run: |
+          if [ -z "$CONVEX_DEPLOY_KEY" ]; then
+            echo "::error::Repository secret CONVEX_DEPLOY_KEY_$TARGET is not set (see docs/DEPLOY.md)"
+            exit 1
+          fi
+          # --cmd runs in a shell convex spawns, with VITE_CONVEX_URL set: expand there.
+          # shellcheck disable=SC2016
+          args=(--typecheck enable
+                --message "$GITHUB_REPOSITORY@${HEAD_SHA:-$GITHUB_SHA} ($TAG)"
+                --cmd 'printenv VITE_CONVEX_URL > "$RUNNER_TEMP/convex-url"'
+                --cmd-url-env-var-name VITE_CONVEX_URL)
+          [ -z "$PREVIEW" ] || args+=(--preview-name "$PREVIEW")
+          pnpm exec convex deploy "${args[@]}"
+          url=$(cat "$RUNNER_TEMP/convex-url")
+          case "$url" in https://*) ;; *) echo "::error::unexpected Convex URL '$url'"; exit 1 ;; esac
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Convex deployment: $url"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          build-args: VITE_CONVEX_URL=${{ steps.convex.outputs.url }}
+          tags: ${{ steps.env.outputs.image }}:${{ steps.env.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.event.pull_request.head.sha || github.sha }}
+            org.opencontainers.image.version=${{ steps.env.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -22,4 +22,5 @@ pnpm smoke        # practice-mode browser test (needs pnpm dev running)
 pnpm smoke:mp     # two-player browser test, about 3 minutes (needs pnpm dev running)
 ```
 
-Convex runs locally with no account. To put a world online, see `apps/web/node_modules/convex/docs/auth.md`.
+Convex runs locally with no account. Deployed environments (live, dev and PR previews on the
+home cluster, backed by Convex cloud) are described in [docs/DEPLOY.md](docs/DEPLOY.md).

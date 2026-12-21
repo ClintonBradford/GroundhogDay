@@ -10,6 +10,7 @@
     "dev:web": "vite dev --port 3000",
     "build": "vite build",
     "preview": "vite preview",
+    "start": "node server.mjs",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
@@ -23,7 +24,8 @@
     "convex": "^1.52.0",
     "pixi.js": "^8.24.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "srvx": "^1.0.11"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
