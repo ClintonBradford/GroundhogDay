@@ -19,6 +19,30 @@ body {
   inset: 0;
 }
 
+/* Dragging on the map (paths, demolish, moving buildings) must never select page text. */
+.game {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.game input,
+.game select,
+.game textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.canvas-host canvas {
+  touch-action: none;
+}
+
+/* Overlays that only show information let clicks and drags through to the map. */
+.help,
+.toasts,
+.tooltip {
+  pointer-events: none;
+}
+
 .loading {
   position: fixed;
   inset: 0;

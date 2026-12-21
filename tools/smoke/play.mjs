@@ -158,6 +158,25 @@ const h2 = await hole();
 const move = { h0, h1, h2 };
 const moveOk = JSON.stringify(h0) === '[21,24,1]' && JSON.stringify(h1) === '[21,24,2]' && JSON.stringify(h2) === '[20,25,1]';
 
+// Press and drag on top of the help text: the map must get it, and no page text may be selected.
+const helpBox = await page.locator('.help').boundingBox();
+const pathCount = () => page.evaluate(() => Array.from(window.__game.world.path).filter((p) => p).length);
+const before2 = await pathCount();
+await page.keyboard.press('2');
+await page.mouse.move(700, helpBox.y + helpBox.height / 2);
+await page.mouse.down();
+// Straight up the screen from the help text: along the diagonal x = y, onto owned tiles (27,27), (28,28).
+await page.mouse.move(700, 450 + 32 * 3.5, { steps: 20 });
+await page.mouse.up();
+await settle();
+const overlay = {
+  selected: await page.evaluate(() => window.getSelection().toString()),
+  // New road tiles prove the map got a drag that started on top of the help text.
+  mapGotIt: (await pathCount()) > before2,
+};
+await page.keyboard.press('1');
+const overlayOk = overlay.selected === '' && overlay.mapGotIt;
+
 // Inspect the burrow and open the Burrowpedia.
 await click(24, 24);
 await page.waitForTimeout(300);
@@ -165,6 +184,6 @@ const inspector = await page.locator('.inspector').innerText().catch(() => '(no 
 await page.getByText('Burrowpedia').click();
 await page.screenshot({ path: `${out}/5-burrowpedia.png` });
 
-console.log(JSON.stringify({ money, incomeFlows, move, nodeTip, breakdown, toolPrices, altar, altarMelted, offerings, demolish, inspector, errors }, null, 2));
-if (!incomeFlows || !moveOk || !nodeTipOk || !breakdownOk || !altarMelted || !demolishOk || errors.length) process.exitCode = 1;
+console.log(JSON.stringify({ money, incomeFlows, overlay, move, nodeTip, breakdown, toolPrices, altar, altarMelted, offerings, demolish, inspector, errors }, null, 2));
+if (!incomeFlows || !overlayOk || !moveOk || !nodeTipOk || !breakdownOk || !altarMelted || !demolishOk || errors.length) process.exitCode = 1;
 await browser.close();

@@ -125,6 +125,14 @@ export class Renderer {
     app.stage.on('pointerup', () => this.pointerUp());
     app.stage.on('pointerupoutside', () => this.pointerUp());
     app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // A press on the map is a game action: don't let it start a text selection or a native drag.
+    app.canvas.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      // Clicking the map still takes focus away from HUD controls, so hotkeys work again.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    app.canvas.addEventListener('dragstart', (e) => e.preventDefault());
     app.canvas.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
 
     app.ticker.add(() => this.frame());
