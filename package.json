@@ -1,0 +1,12 @@
+{
+  "name": "groundhogday",
+  "private": true,
+  "type": "module",
+  "devEngines": {
+    "runtime": { "name": "node", "version": "^24.0.0", "onFail": "download" }
+  },
+  "scripts": {
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck"
+  }
+}
