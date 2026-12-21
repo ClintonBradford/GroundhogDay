@@ -1,0 +1,140 @@
+# GroundhogDay rules spec (draft)
+
+The aim is to capture the feel and core concepts of Leap Day (Spry Fox and Sparkypants, 2013), not to recreate every mechanic precisely.
+
+**Sources**
+- **[W]** fan wiki dump (`inspiration/wiki-pages/`, CC BY-SA). It reflects several game versions, mostly early ones.
+- **[R]** recipedia archive, a more recent version. See `docs/research/recipedia-analysis.md`.
+- **[P]** 2013 press coverage.
+- **[D]** our own design decision.
+- **[OPEN]** not yet decided.
+
+Where sources conflict, the newer one wins.
+
+## 1. The core loop
+
+1. Each player clears frozen ground in a shared world, which reveals resource nodes.
+2. The player lays paths and places homes. Groundhogs come out of their homes each morning and walk the paths, following a fixed rule.
+3. Groundhogs pick up raw goods from nodes and carry them into workshops. A workshop turns its inputs into a more valuable good.
+4. Goods delivered to the player's burrow (the original's castle) are sold, and income accrues per day.
+5. Income buys more buildings, which cost more with each one built.
+6. Special deliveries to shrines and boss altars unlock world buffs and new building types.
+7. Players depend on each other, because some materials are unique to each player.
+
+Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; you shape the routes and watch the machine run.
+
+## 2. Time
+
+- **The day is the unit of play [W].** At dawn every resource node respawns and groundhogs leave their homes. At dusk they vanish, and a short night passes.
+- **Length:** a day is about 90 s, then a night of about 10 s, so about 36 days per real hour [W]. A world lasts 4 real days, about 3,450 in-game days [P].
+- **Ticks:** the simulation tick is one "hop". One day is 148 hops [W].
+- **Income** is the total sale value of goods sold during the day, shown as "+X per day" [W].
+- **[D] Days are deterministic and repeat.** Each dawn resets nodes and walkers, and movement has no randomness. So a day with no new commands plays out exactly like the previous one.
+  - This is the natural period for offline fast-forward: simulate one day, then multiply.
+  - It replaces the general loop detection in our earlier plan.
+  - Remaining state that carries over between days, such as partly filled workshop buffers, needs a decision `[OPEN]`: clear it at dawn (simplest, fully periodic) or carry it over.
+
+## 3. Walkers (groundhogs, and later carts)
+
+- **Route rule [W]:** at each step, go straight ahead. If there is no path ahead, turn right. If right is blocked, turn left. `[OPEN]` If all three are blocked, turn back (assumed).
+- **Path speed [W]:**
+  - A stone path takes 1 hop per tile; a wood path takes 2.
+  - Changing between path types costs 1 extra hop.
+  - Example: stone, wood, stone takes 5 hops.
+- **Carrying [W]:**
+  - A walker carries one good. (In the original, a later "hauler" walker carries two.)
+  - An empty walker picks up the first good beside it, in priority order front, then right, then left.
+  - A loaded walker puts its good down as soon as a valid receiver is beside it.
+- **Crossing [W]:** when walkers meet head-on, one hops over the other, stacking at most 2 high. Walkers going the same way do not overtake; the one behind waits. `[OPEN]` The exact queueing rule.
+- **Rail [W]:** carts run on track and emerge from stations. Track is faster than any path. Variants: slow carts, fast carts, and carts that hop so two-way track works.
+
+## 4. Map and territory
+
+- **Frozen ground:** the world starts covered in snow. Each player's heat towers (the original's fire towers) melt a radius around them. That radius is the player's territory and reveals the nodes inside it [W].
+- **Abandoned land:** other players can vote to remove an abandoned player's tower; three votes are needed [W]. This frees land and altars held by players who have left.
+- **Nodes [W]:**
+  - Trees give wood, rocks give stone, ponds give water and bushes give food.
+  - Gem veins yield one special material per player. Every gem vein inside one player's radius yields that player's type.
+- **[D] Territory is structural state.** Towers and their radii are the claim mechanism that the conflict-resolution design arbitrates.
+
+## 5. Buildings [W, retheme D]
+
+Costs rise linearly with each one built: the first costs C, then each next one costs Δ more.
+
+| Concept | Size | Notes |
+|---|---|---|
+| Heat tower | 1×1 | Melts snow and defines territory. Very expensive and steeply escalating. |
+| Home | 1×1 | One groundhog comes out each morning. Later variants: a home with two groundhogs, and a "hauler" who carries two goods. |
+| Path, slow | 1×1 | Cheap, 2 hops per tile. |
+| Path, fast | 1×1 | Costs more, 1 hop per tile. |
+| Small workshop | 2×2 | 3 input slots, plus a 4th tile where the product waits for pickup. |
+| Large workshop | 3×3 | 5 input slots. Needed for 5-input recipes. In the original it was unlocked after 2 games. |
+| Thrifty workshop | 2×2 | Uses 2 inputs, and its output is worth ⅔ of normal. |
+| Hand-off | 1×1 | Moves a good from one walker to another, in a 180° or 90° arc. Cannot load into or out of buildings. This is how players trade. |
+| Fling pair | 2×2 | Throws a good to a matching fling pair in line with it. |
+| Track and station | 1×1 | Rail logistics. |
+| Message post | 1×1 | Chat inside the world. Can be placed in another player's territory. |
+
+- Most buildings can be rotated to four orientations.
+- Advanced buildings are unlocked by progress. Placing one takes a limited inventory slot.
+### Crafting [W, R]
+
+Workshops run in **set-recipe mode**, the newer behavior:
+- **Choosing a recipe:** the player sets one recipe on each workshop. The workshop accepts only goods that the recipe still needs, counting duplicates. A walker carrying anything else keeps it.
+- **Crafting:** once all of the recipe's inputs are in (1–5, using as many slots as needed), they are consumed.
+- **Crafting takes one hop.** The product appears on the output tile the hop after the last input lands. The walker that delivered the last input can pick it up on its very next step, if its route passes the output tile.
+- **A full output tile blocks the workshop.** While a product waits on the output tile, the workshop refuses every input. It accepts inputs again once a walker picks the product up.
+- **Order within a hop [D]:**
+  1. Walkers move, then drop off and pick up goods.
+  2. Workshops whose inputs are complete consume them.
+  3. Their products appear for the next hop.
+
+### Deferred: freeform mode
+
+The older original had no recipe selection:
+- A 3-slot or 5-slot workshop accepted any good and crafted whatever its contents matched.
+- Recipes could be vague, with "?" standing for any good (bread was food + ? + ?).
+- When several recipes matched, the most specific one won.
+
+The newer recipe set cannot drive this mode. Its recipes vary in length, so the inputs of a short recipe can be the start of a longer one, and the workshop cannot tell when to craft.
+
+Freeform will return as an optional per-workshop mode **with its own prefix-free recipe tree**, designed separately. Ground rules so far:
+- A workshop accepts a good only if some recipe still needs it.
+- Ties between matching recipes are broken deterministically.
+
+## 6. Recipes and value [R]
+
+- **Value rule:** a good's value = the sum of its input values × the recipe multiplier.
+- **Raw goods:** 4 common materials, plus 1 special material per player drawn from a pool of about 9.
+- **Diverse-specials rule:** a recipe that asks for N specials needs N *different* specials, so players must trade.
+- **Size of the tree:** about 130 crafted goods, 2–5 inputs each, depth 1–11.
+- **Mastery levels:** each recipe has variants at levels 0, 5, 15 and 30. Higher levels have higher multipliers and change the input count.
+- **[D]** GroundhogDay's tree is original groundhog-themed content tuned to these statistics.
+- **Burrowpedia:** the in-game recipe browser, generated from the content data.
+
+## 7. Goals and modifiers
+
+- **Boss altars [W]:**
+  - They start frozen and must be melted first.
+  - Each asks for 4–7 specific goods, and gives guaranteed building unlocks as loot.
+  - Difficulty is set by item depth, from depth 4 to 25.
+  - Some need several contributing players (2 or 6 "heirs").
+  - Delivering to every boss wins the world.
+- **Shrines [W, newer version]:** small delivery requests that grant buffs instead of loot. For example, +40% value of food, or +3 stone harvested per rock across the world. Some buffs apply to one player, others to the whole world.
+- **Minibosses [W, older version]:** small requests that gave money or totems as rewards. Superseded by shrines; not planned.
+- **Totems [W]:** 1×1 placeable modifiers, each with escalating cost. They affect nearby nodes or goods, for example +1 harvest per adjacent node, +30% value of a material and its products, or a bigger tower radius. One kind suppresses nearby nodes, which is useful for path planning.
+
+## 8. Multiplayer shape
+
+- Up to 8 players share one world for 4 real days [P].
+- Cooperation comes from two sources:
+  - specials that only other players have;
+  - shared goals: altars and world-wide shrines.
+- Players hand goods across territory borders using hand-off buildings, rails and fling pairs.
+
+## 9. Open questions
+- What drives mastery level: player level, how often a recipe has been crafted, or world progression?
+- Freeform mode: design a prefix-free recipe tree (deferred; section 5).
+- How a walker turns back, and the exact queueing rule.
+- Whether goods carry over between days.
+- Retheme names for each concept, and the art direction.

@@ -1,0 +1,129 @@
+# GroundhogDay: Plan
+
+A non-commercial fan tribute to Spry Fox and Sparkypants' 2013 co-op factory game *Leap Day*, rethemed around groundhogs. Players lay paths; groundhogs follow them and carry goods to workshops; workshops turn inputs into more valuable goods; and up to 8 players build one shared network over several real days.
+
+**Scope:** we follow the original's core rules and feel closely, but with our own name, characters, art and look. The recipe tree is original content, tuned to the statistics of the archived recipedia. The rules live in `docs/RULES.md`.
+
+## Stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| App framework | TanStack Start (React, Vite, file routes, server functions) | Requested; full-stack TypeScript |
+| Simulation | `packages/sim`: pure TypeScript, no DOM, deterministic | The same code runs on client, server and in tests |
+| Rendering | PixiJS (WebGL) on an isometric tile grid, with React for the HUD | Handles hundreds of moving sprites; React stays out of the frame loop |
+| Backend / sync | Convex (officially supports TanStack Start through `@convex-dev/react-query`) | Reactive queries, transactional mutations, scheduled jobs for day ticks, auth |
+| Tests | Vitest for the simulation; Playwright smoke tests for the app | |
+| Monorepo | pnpm workspaces: `apps/web`, `packages/sim`, `packages/content`, `convex/` | |
+
+Prerequisite: Node.js is not installed on the development machine yet. Install it with `pnpm env use --global lts`.
+
+## Multiplayer model
+
+The world is a deterministic tile simulation. Hundreds of groundhogs move every tick, but they change only because of a small number of player actions. **Sync the actions, not the state.**
+
+- **Command log.** Each player action (place path, remove path, build, set recipe) is one Convex mutation. The mutation validates the action against the authoritative world and appends `{tick, playerId, cmd}` to a `commands` table.
+- **Deterministic lockstep with a server clock.**
+  - The server sets the world tick from a fixed epoch: wall-clock time divided by the length of one hop.
+  - Every client runs the same simulation from the latest snapshot, then replays the commands in order.
+  - The simulation uses integer math and stable iteration order, with no floats in game state.
+  - Movement and crafting use no randomness. Any random content generation uses a seeded RNG.
+- **Snapshots.** A Convex scheduled function steps the authoritative simulation and writes a compact snapshot at least at every day boundary. Late joiners and reconnecting clients load a snapshot and then the commands since it.
+- **Desync detection.** Each snapshot stores a state hash. Clients compare their hash at that tick and resync on a mismatch.
+- **Optimistic UI.** A client shows its own placement immediately. If the server rejects it, the next query update rolls it back.
+- **Presence** (cursors, who is online) lives in a separate, lightweight, non-persistent table.
+
+### Conflict resolution
+
+Players' actions can conflict, for example two players claiming the same region at once.
+
+1. **World state comes in two kinds.**
+   - *Structural state*: tiles, paths, buildings, territory and settings. Only player commands change it. Convex stores it in real tables, one document per map chunk (for example 16×16 tiles).
+   - *Dynamic state*: groundhog positions, carried goods and workshop slots. It comes from running the simulation and lives in snapshots and on clients.
+2. **Structural conflicts: the first commit wins.** A mutation reads the chunk documents it touches, validates the action and writes in the same transaction. Convex transactions are serializable with optimistic concurrency. When two players act on the same tiles, one commit lands; the other retries, sees the new state and is rejected. A building that covers several chunks updates all of them in one transaction, so it lands whole or not at all.
+3. **Order comes from the server.** Each accepted command gets a sequence number from the server. Commands are ordered by that number, never by client timestamps, so ties within one tick break the same way on every client.
+4. **Conditions that depend on dynamic state are judged when the command takes effect.** One example is not having enough of a good the simulation produces. The command is accepted into the log, and the simulation itself applies or rejects it at its scheduled tick by a deterministic rule. Every client reaches the same verdict. Being accepted into the log means the command will be judged, not that it succeeded.
+5. **Input delay, with rollback as a fallback.** The server schedules each command a few ticks ahead, about 200–300 ms. A client that receives a command too late reloads its last snapshot (or a short in-memory history) and replays from there.
+6. **Feedback and prevention.**
+   - A player's own pending action shows at once as a "ghost", through a Convex optimistic update. If it is rejected, the ghost disappears and the player sees why.
+   - Presence shows other players' cursors and selections.
+   - While a player drags out a path or a claim, they hold a short lease on those tiles. Other players see the tiles as reserved, so most collisions never happen.
+
+**Performance to be measured later.** Several choices above are provisional until they can be benchmarked:
+- chunk size, which trades contention against how much each transaction reads;
+- a per-world sequence counter, which serializes every command, against alternatives such as per-chunk sequences or ordering by commit time;
+- input-delay length against how often rollback happens and what replay costs;
+- lease length and lease write volume;
+- rollback through snapshot reload against keeping an in-memory ring of recent states.
+
+The Phase 4 load test covers all of these.
+
+Bandwidth is about one small record per player action, regardless of how many creatures exist. If Convex's per-mutation latency or cost turns out to be a problem, a Cloudflare Durable Object or PartyKit room can replace it without touching the simulation. Phase 4 includes a spike to measure this.
+
+### Offline progress (to be designed)
+
+Worlds keep running while nobody is connected. `docs/RULES.md` §2 notes that, with no new commands, every day plays out exactly like the one before. Dawn resets resource nodes and walkers, and nothing is random. Offline catch-up can therefore simulate one day and multiply its results. The full design, including scheduled wake-ups at day boundaries and the "while you were away" view, is still to be written.
+
+## Inputs
+- `inspiration/recipedia/recipedia-compressed.js`: a Wayback Machine capture of the fan recipedia, the newest content version we have.
+  - It holds 145 goods: 4 common materials, 9 gem types, and 131 crafted goods with recipe variants by level.
+  - It is untrusted archived JS: parse it, never execute it.
+- `inspiration/wiki-pages/`: dumps of the relevant leap-day.fandom.com pages, plus a full current-pages XML export (`.7z`, not yet reviewed), all CC BY-SA. They mix several game versions, mostly early ones; where they conflict, the recipedia wins. We use them for feel and core concepts, not precise recreation. Any wiki text quoted into the repo or the game falls under ShareAlike.
+- Digested into `docs/RULES.md` (draft spec, with sources tagged) and `docs/research/recipedia-analysis.md`. The scripts are in `tools/research/`.
+
+## Status
+- Done:
+  - recipedia analysis;
+  - draft rules spec, including set-recipe crafting (one-hop crafting; a waiting product blocks inputs).
+- Next:
+  - install Node;
+  - scaffold the monorepo: TanStack Start app, Convex project, Vitest, lint and typecheck, CI;
+  - content schema;
+  - simulation core.
+- Waiting on decisions: the open questions in `docs/RULES.md` §9.
+
+## Phases
+
+### Phase 0: Research and rules spec
+- A draft is done (`docs/RULES.md`).
+- Remaining: settle the open questions in §9 and choose a retheme name for each concept.
+- Exit: a rules spec precise enough to write tests against.
+
+### Phase 1: Simulation core (`packages/sim`)
+- Grid, paths, walker movement, resource nodes, workshops in set-recipe mode, command application, snapshot serialization, state hash.
+- **Time:** the tick is one hop, and a day is 148 hops. Stone path takes 1 hop per tile and wood path 2, plus 1 extra hop when switching path type. Each hop runs in a fixed order:
+  1. walkers move, then drop off and pick up goods;
+  2. workshops consume complete inputs;
+  3. products appear for the next hop.
+- Content is data-driven: Zod schemas for materials, goods, recipes (with level variants) and buildings, plus a validator for cycles, unreachable goods and the value rule.
+- Golden tests:
+  - the same commands always produce the same hash;
+  - replay from a snapshot matches a full run;
+  - a day with no commands repeats exactly.
+- Structural and dynamic state stay separate in the data model (see Conflict resolution).
+- The simulation can reject a command at the tick it takes effect, deterministically and with a reason code.
+- Replay is cheap enough to support rollback.
+
+### Phase 2: Single-player client
+- TanStack Start app with a Pixi isometric renderer, camera pan and zoom, build tools, and the local simulation loop.
+- Placeholder art in a consistent groundhog theme.
+
+### Phase 3: Content
+- Original recipe tree in `packages/content`, tuned to the recipedia statistics:
+  - 4 common materials, plus one special material per player from a pool of about 9;
+  - recipes with 1–5 inputs, chaining up to about 11 steps deep;
+  - a level variant of each recipe at levels 0, 5, 15 and 30.
+- An in-game recipe browser (the "Burrowpedia") generated from the same data.
+- Balancing tools: a headless simulation runner that reports throughput.
+- Deferred: freeform workshops, which need their own prefix-free recipe tree (`docs/RULES.md` §5).
+
+### Phase 4: Multiplayer on Convex
+- Schema: `worlds`, `players`, `commands`, `snapshots`, `presence`.
+- Validating mutations, the snapshot scheduler, the client resync path and desync detection.
+- Chunked structural tables, first-commit-wins validation, server-assigned sequence numbers, input delay and client rollback.
+- Optimistic "ghosts" with rejection reasons, and presence with tile leases.
+- Load spike: 8 clients and 500+ groundhogs; measure latency and cost. Include deliberate conflict scenarios and the open performance questions under Conflict resolution.
+
+### Phase 5: Worlds and progression
+- Multi-day world lifecycle (create, join, 4-day run, end-of-world results), lobbies and invites, auth.
+- Goals: boss altars, shrines and totems (`docs/RULES.md` §7).
+- Final art pass, audio, onboarding and tutorial.

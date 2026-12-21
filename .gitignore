@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.output/
+.vinxi/
+.tanstack/
+.env
+.env.*
+!.env.example
+*.log
+__pycache__/
+recipes.json
