@@ -9,3 +9,7 @@ dist/
 *.log
 __pycache__/
 recipes.json
+.tanstack/
+.nitro/
+dist-ssr/
+*.local

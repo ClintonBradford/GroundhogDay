@@ -1,0 +1,421 @@
+import { Application, Container, Graphics, type FederatedPointerEvent } from 'pixi.js';
+import {
+  footprint,
+  inBounds,
+  NONE,
+  tileIndex,
+  type Command,
+  type Dir,
+  type Entity,
+  type World,
+} from '@groundhog/sim';
+import { centre, TH, toTile, TW, vertex } from './iso.ts';
+import type { LocalGame } from './local-game.ts';
+import { colours, goodColour, nodeColours } from './palette.ts';
+import type { Tool } from './tools.ts';
+
+interface WalkerAnim {
+  fx: number;
+  fy: number;
+  tx: number;
+  ty: number;
+  start: number;
+  dur: number;
+}
+
+export interface RendererCallbacks {
+  onSelect: (entityId: number | null) => void;
+}
+
+/** Draws the world with Pixi and turns pointer input into commands for the current tool. */
+export class Renderer {
+  tool: Tool = { kind: 'inspect' };
+  rot: Dir = 1;
+  selected: number | null = null;
+
+  private camera = new Container();
+  private ground = new Graphics();
+  private entities = new Graphics();
+  private walkers = new Graphics();
+  private ghosts = new Graphics();
+  private night = new Graphics();
+  private hover: { x: number; y: number } | null = null;
+  private drawnStructure = -1;
+  private drawnVersion = -1;
+  private anims = new Map<number, WalkerAnim>();
+  private pan: { x: number; y: number } | null = null;
+  private painting = false;
+  private painted = new Set<number>();
+
+  private constructor(
+    private app: Application,
+    private game: LocalGame,
+    private cb: RendererCallbacks,
+  ) {}
+
+  static async create(el: HTMLElement, game: LocalGame, cb: RendererCallbacks) {
+    const app = new Application();
+    await app.init({ resizeTo: el, background: colours.sky, antialias: true, autoDensity: true, resolution: window.devicePixelRatio });
+    el.appendChild(app.canvas);
+    const r = new Renderer(app, game, cb);
+    r.setup();
+    return r;
+  }
+
+  private setup() {
+    const { app, camera } = this;
+    camera.addChild(this.ground, this.entities, this.ghosts, this.walkers);
+    app.stage.addChild(camera, this.night);
+    const home = centre(this.game.world.width / 2, this.game.world.height / 2);
+    camera.position.set(app.screen.width / 2 - home.x, app.screen.height / 2 - home.y);
+
+    app.stage.eventMode = 'static';
+    app.stage.hitArea = app.screen;
+    app.stage.on('pointerdown', (e) => this.pointerDown(e));
+    app.stage.on('pointermove', (e) => this.pointerMove(e));
+    app.stage.on('pointerup', () => this.pointerUp());
+    app.stage.on('pointerupoutside', () => this.pointerUp());
+    app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    app.canvas.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
+
+    app.ticker.add(() => this.frame());
+  }
+
+  select(id: number | null) {
+    this.selected = id;
+    this.drawnVersion = -1;
+  }
+
+  destroy() {
+    this.app.destroy(true, { children: true });
+  }
+
+  // ---------- input ----------
+
+  private tileAt(e: FederatedPointerEvent) {
+    const p = this.camera.toLocal(e.global);
+    const t = toTile(p.x, p.y);
+    return { x: Math.floor(t.x), y: Math.floor(t.y) };
+  }
+
+  private pointerDown(e: FederatedPointerEvent) {
+    if (e.button === 2 || e.button === 1) {
+      this.pan = { x: e.global.x, y: e.global.y };
+      return;
+    }
+    const t = this.tileAt(e);
+    this.painting = this.tool.kind === 'path' || this.tool.kind === 'erase';
+    this.painted.clear();
+    this.apply(t.x, t.y);
+  }
+
+  private pointerMove(e: FederatedPointerEvent) {
+    if (this.pan) {
+      this.camera.x += e.global.x - this.pan.x;
+      this.camera.y += e.global.y - this.pan.y;
+      this.pan = { x: e.global.x, y: e.global.y };
+      return;
+    }
+    const t = this.tileAt(e);
+    this.hover = t;
+    if (this.painting) this.apply(t.x, t.y);
+  }
+
+  private pointerUp() {
+    this.pan = null;
+    this.painting = false;
+  }
+
+  private wheel(e: WheelEvent) {
+    e.preventDefault();
+    const scale = Math.min(2.5, Math.max(0.35, this.camera.scale.x * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    const rect = this.app.canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const before = { x: (sx - this.camera.x) / this.camera.scale.x, y: (sy - this.camera.y) / this.camera.scale.y };
+    this.camera.scale.set(scale);
+    this.camera.position.set(sx - before.x * scale, sy - before.y * scale);
+  }
+
+  /** Apply the current tool to a tile. */
+  private apply(x: number, y: number) {
+    const w = this.game.world;
+    if (!inBounds(w, x, y)) return;
+    const i = tileIndex(w, x, y);
+    const player = this.game.player;
+    const tool = this.tool;
+    if (this.painting) {
+      if (this.painted.has(i)) return;
+      this.painted.add(i);
+    }
+    switch (tool.kind) {
+      case 'inspect': {
+        const id = w.occ[i]!;
+        this.select(id === NONE ? null : id);
+        this.cb.onSelect(this.selected);
+        return;
+      }
+      case 'path': {
+        const want = w.content.pathIndex.get(tool.path)! + 1;
+        if (w.path[i] !== want && w.occ[i] === NONE && w.owner[i] === player) this.game.submit({ type: 'path', player, x, y, path: tool.path });
+        return;
+      }
+      case 'erase':
+        if (w.path[i] !== 0) this.game.submit({ type: 'path', player, x, y, path: null });
+        return;
+      case 'build':
+        this.game.submit({ type: 'build', player, building: tool.building, x, y, rot: this.rot });
+        return;
+      case 'demolish': {
+        const id = w.occ[i]!;
+        if (id !== NONE) this.game.submit({ type: 'demolish', player, id });
+        return;
+      }
+    }
+  }
+
+  // ---------- drawing ----------
+
+  private frame() {
+    const now = performance.now();
+    this.game.update(now);
+    const w = this.game.world;
+    if (this.drawnStructure !== this.game.structureVersion) {
+      this.drawGround(w);
+      this.drawnStructure = this.game.structureVersion;
+    }
+    if (this.drawnVersion !== this.game.version) {
+      this.drawEntities(w);
+      this.drawnVersion = this.game.version;
+    }
+    this.drawWalkers(w, now);
+    this.drawGhosts(w);
+    this.drawNight(w);
+  }
+
+  private diamond(g: Graphics, x: number, y: number, inset = 0) {
+    const c = centre(x, y);
+    const hw = TW / 2 - inset * 2;
+    const hh = TH / 2 - inset;
+    return g.poly([c.x, c.y - hh, c.x + hw, c.y, c.x, c.y + hh, c.x - hw, c.y]);
+  }
+
+  private drawGround(w: World) {
+    const g = this.ground.clear();
+    for (let y = 0; y < w.height; y++)
+      for (let x = 0; x < w.width; x++) {
+        const i = tileIndex(w, x, y);
+        const owned = w.owner[i] !== NONE;
+        this.diamond(g, x, y)
+          .fill(owned ? ((x + y) % 2 ? colours.grass : colours.grassAlt) : colours.snow)
+          .stroke({ width: 1, color: owned ? colours.grassEdge : colours.snowEdge, alpha: 0.5 });
+        const p = w.path[i]!;
+        if (p) {
+          const def = w.content.paths[p - 1]!;
+          this.diamond(g, x, y, 4).fill(def.id === 'dirt' ? colours.dirt : colours.flagstone);
+          if (def.id === 'flagstone') this.diamond(g, x, y, 10).stroke({ width: 1, color: 0x7b776f, alpha: 0.6 });
+        }
+      }
+  }
+
+  /** An extruded box over a footprint; returns the top-face offset. */
+  private box(g: Graphics, x: number, y: number, ww: number, hh: number, height: number, side: number, top: number) {
+    const t = vertex(x, y);
+    const r = vertex(x + ww, y);
+    const b = vertex(x + ww, y + hh);
+    const l = vertex(x, y + hh);
+    g.poly([l.x, l.y, b.x, b.y, b.x, b.y - height, l.x, l.y - height]).fill(shade(side, 0.8));
+    g.poly([b.x, b.y, r.x, r.y, r.x, r.y - height, b.x, b.y - height]).fill(side);
+    g.poly([t.x, t.y - height, r.x, r.y - height, b.x, b.y - height, l.x, l.y - height]).fill(top);
+  }
+
+  private drawEntities(w: World) {
+    const g = this.entities.clear();
+    const list = w.entities.filter((e): e is Entity => !!e);
+    list.sort((a, b) => a.x + a.w + a.y + a.h - (b.x + b.w + b.y + b.h));
+    for (const e of list) {
+      const selected = e.id === this.selected;
+      switch (e.kind) {
+        case 'burrow': {
+          this.box(g, e.x, e.y, e.w, e.h, 14, colours.burrow, colours.burrowTop);
+          const c = centre(e.x + e.w / 2 - 0.5, e.y + e.h / 2 - 0.5);
+          g.ellipse(c.x, c.y - 14, 14, 7).fill(0x3e2723);
+          break;
+        }
+        case 'home': {
+          const c = centre(e.x, e.y);
+          g.ellipse(c.x, c.y, 22, 11).fill(colours.home);
+          g.ellipse(c.x, c.y - 2, 12, 6).fill(0x2b1b14);
+          // A notch towards the exit.
+          const d = [[0, -1], [1, 0], [0, 1], [-1, 0]][e.rot]!;
+          const ex = centre(e.x + d[0]! * 0.45, e.y + d[1]! * 0.45);
+          g.circle(ex.x, ex.y, 3).fill(0xffe082);
+          break;
+        }
+        case 'workshop': {
+          const H = 12;
+          this.box(g, e.x, e.y, e.w, e.h, H, colours.workshop, colours.workshopTop);
+          let slot = 0;
+          for (let ty = 0; ty < e.h; ty++)
+            for (let tx = 0; tx < e.w; tx++) {
+              const role = e.roles[ty * e.w + tx];
+              const c = centre(e.x + tx, e.y + ty);
+              if (role === 'in') {
+                const good = e.slots[slot++]!;
+                g.ellipse(c.x, c.y - H, 12, 6).fill(0xb08d57);
+                if (good !== NONE) g.circle(c.x, c.y - H - 4, 6).fill(goodColour(w.content.goodIds[good]!));
+              } else if (role === 'out') {
+                g.ellipse(c.x, c.y - H, 13, 6.5).fill(0x6d4c41);
+                if (e.output !== NONE) g.circle(c.x, c.y - H - 5, 8).fill(goodColour(w.content.goodIds[e.output]!)).stroke({ width: 2, color: 0xffffff });
+              }
+            }
+          if (!e.recipe) {
+            const c = centre(e.x + e.w / 2 - 0.5, e.y + e.h / 2 - 0.5);
+            g.circle(c.x, c.y - H - 16, 6).fill(0xff7043);
+          }
+          break;
+        }
+        case 'tower': {
+          this.box(g, e.x + 0.3, e.y + 0.3, 0.4, 0.4, 36, colours.tower, 0xffccbc);
+          break;
+        }
+        case 'node':
+          this.drawNode(g, e, w.owner[tileIndex(w, e.x, e.y)] === NONE);
+          break;
+      }
+      if (selected) {
+        const t = vertex(e.x, e.y);
+        const r = vertex(e.x + e.w, e.y);
+        const b = vertex(e.x + e.w, e.y + e.h);
+        const l = vertex(e.x, e.y + e.h);
+        g.poly([t.x, t.y, r.x, r.y, b.x, b.y, l.x, l.y]).stroke({ width: 3, color: 0xffeb3b });
+      }
+    }
+  }
+
+  /** Nodes on unclaimed (frozen) ground are drawn faded under a frost glaze. */
+  private drawNode(g: Graphics, e: Entity, frozen: boolean) {
+    const c = centre(e.x, e.y);
+    const alpha = frozen ? 0.4 : e.stock > 0 ? 1 : 0.35;
+    const col = nodeColours[e.def] ?? 0x888888;
+    switch (e.def) {
+      case 'shrub':
+        g.circle(c.x - 7, c.y - 6, 9).fill({ color: col, alpha });
+        g.circle(c.x + 7, c.y - 6, 9).fill({ color: col, alpha });
+        g.circle(c.x, c.y - 13, 10).fill({ color: shade(col, 1.15), alpha });
+        break;
+      case 'rock':
+        g.poly([c.x - 14, c.y, c.x - 8, c.y - 14, c.x + 6, c.y - 16, c.x + 15, c.y - 2, c.x + 4, c.y + 5]).fill({ color: col, alpha });
+        break;
+      case 'puddle':
+        g.ellipse(c.x, c.y, 20, 9).fill({ color: col, alpha });
+        break;
+      case 'clover_patch':
+        for (const [dx, dy] of [[-8, -2], [6, -5], [0, 4], [10, 3]] as const) g.circle(c.x + dx, c.y + dy - 4, 5).fill({ color: col, alpha });
+        break;
+      default:
+        g.poly([c.x - 10, c.y, c.x - 4, c.y - 20, c.x + 2, c.y]).fill({ color: col, alpha });
+        g.poly([c.x, c.y + 2, c.x + 6, c.y - 14, c.x + 12, c.y + 2]).fill({ color: shade(col, 1.2), alpha });
+    }
+    if (frozen) g.ellipse(c.x, c.y - 6, 20, 14).fill({ color: 0xffffff, alpha: 0.45 });
+    else if (e.stock > 0) g.circle(c.x + 14, c.y - 16, 5).fill(0xffffff).stroke({ width: 1, color: 0x555555 });
+  }
+
+  private drawWalkers(w: World, now: number) {
+    const g = this.walkers.clear();
+    const hopMs = this.game.hopMs / Math.max(this.game.speed, 0.0001);
+    const seen = new Set<number>();
+    const list = [...w.walkers].sort((a, b) => a.x + a.y - (b.x + b.y));
+    for (const k of list) {
+      seen.add(k.id);
+      let a = this.anims.get(k.id);
+      if (!a) {
+        a = { fx: k.x, fy: k.y, tx: k.x, ty: k.y, start: now, dur: 1 };
+        this.anims.set(k.id, a);
+      } else if (a.tx !== k.x || a.ty !== k.y) {
+        a.fx = a.tx;
+        a.fy = a.ty;
+        a.tx = k.x;
+        a.ty = k.y;
+        a.start = this.game.lastHopAt;
+        a.dur = (k.cd + 1) * hopMs;
+      }
+      const t = this.game.speed === 0 ? 1 : Math.min(1, (now - a.start) / a.dur);
+      const fx = a.fx + (a.tx - a.fx) * t;
+      const fy = a.fy + (a.ty - a.fy) * t;
+      const c = centre(fx, fy);
+      const lift = Math.sin(Math.PI * t) * 10;
+      g.ellipse(c.x, c.y + 2, 10, 4).fill({ color: 0x000000, alpha: 0.2 });
+      const by = c.y - 10 - lift;
+      g.ellipse(c.x, by, 9, 11).fill(colours.hog);
+      g.ellipse(c.x, by + 3, 5, 6).fill(colours.hogBelly);
+      g.circle(c.x, by - 12, 7).fill(colours.hog);
+      g.circle(c.x - 5, by - 18, 2.5).fill(colours.hog);
+      g.circle(c.x + 5, by - 18, 2.5).fill(colours.hog);
+      g.circle(c.x - 2.5, by - 13, 1.2).fill(0x000000);
+      g.circle(c.x + 2.5, by - 13, 1.2).fill(0x000000);
+      g.ellipse(c.x, by - 9, 2.5, 1.8).fill(0xffffff);
+      if (k.carry !== NONE) g.circle(c.x, by - 27, 6).fill(goodColour(w.content.goodIds[k.carry]!)).stroke({ width: 1.5, color: 0xffffff });
+    }
+    for (const id of this.anims.keys()) if (!seen.has(id)) this.anims.delete(id);
+  }
+
+  private drawGhosts(w: World) {
+    const g = this.ghosts.clear();
+    for (const cmd of this.game.pending) this.ghostFor(g, w, cmd, 0.45);
+    const h = this.hover;
+    if (!h || !inBounds(w, h.x, h.y)) return;
+    const player = this.game.player;
+    const tool = this.tool;
+    if (tool.kind === 'path') this.ghostFor(g, w, { type: 'path', player, x: h.x, y: h.y, path: tool.path }, 0.6);
+    else if (tool.kind === 'build') this.ghostFor(g, w, { type: 'build', player, building: tool.building, x: h.x, y: h.y, rot: this.rot }, 0.6);
+    else this.diamond(g, h.x, h.y).stroke({ width: 2, color: tool.kind === 'demolish' || tool.kind === 'erase' ? colours.ghostBad : 0xffffff, alpha: 0.9 });
+  }
+
+  /** Preview of a command: its footprint, red where it cannot go. */
+  private ghostFor(g: Graphics, w: World, cmd: Command, alpha: number) {
+    const ok = (x: number, y: number, needEmpty: boolean) => {
+      if (!inBounds(w, x, y)) return false;
+      const i = tileIndex(w, x, y);
+      return w.owner[i] === cmd.player && w.occ[i] === NONE && (!needEmpty || w.path[i] === 0);
+    };
+    if (cmd.type === 'path') {
+      const fill = cmd.path === 'dirt' ? colours.dirt : cmd.path === 'flagstone' ? colours.flagstone : colours.ghostBad;
+      this.diamond(g, cmd.x, cmd.y, 4).fill({ color: ok(cmd.x, cmd.y, false) ? fill : colours.ghostBad, alpha });
+    } else if (cmd.type === 'build') {
+      const def = w.content.buildings.get(cmd.building);
+      if (!def) return;
+      const fp = footprint(def, cmd.rot);
+      for (let ty = 0; ty < fp.h; ty++)
+        for (let tx = 0; tx < fp.w; tx++) {
+          const role = fp.cells[ty * fp.w + tx];
+          const good = ok(cmd.x + tx, cmd.y + ty, true);
+          const colour = !good ? colours.ghostBad : role === 'out' ? 0x6d4c41 : role === 'in' ? 0xe0c48c : role === 'spawn' ? colours.home : colours.ghostOk;
+          this.diamond(g, cmd.x + tx, cmd.y + ty, 2).fill({ color: colour, alpha });
+        }
+      if (def.kind === 'home') {
+        const d = [[0, -1], [1, 0], [0, 1], [-1, 0]][cmd.rot]!;
+        const c = centre(cmd.x + d[0]! * 0.45, cmd.y + d[1]! * 0.45);
+        g.circle(c.x, c.y, 4).fill({ color: 0xffe082, alpha });
+      }
+    }
+  }
+
+  private drawNight(w: World) {
+    const rules = w.content.src.rules;
+    const phase = w.tick % (rules.hopsPerDay + rules.nightHops);
+    const dusk = rules.hopsPerDay - 12;
+    let alpha = 0;
+    if (phase >= rules.hopsPerDay) alpha = 0.45;
+    else if (phase > dusk) alpha = (0.45 * (phase - dusk)) / 12;
+    const g = this.night.clear();
+    if (alpha > 0) g.rect(0, 0, this.app.screen.width, this.app.screen.height).fill({ color: colours.night, alpha });
+  }
+}
+
+function shade(colour: number, f: number) {
+  const r = Math.min(255, Math.round(((colour >> 16) & 255) * f));
+  const g = Math.min(255, Math.round(((colour >> 8) & 255) * f));
+  const b = Math.min(255, Math.round((colour & 255) * f));
+  return (r << 16) | (g << 8) | b;
+}

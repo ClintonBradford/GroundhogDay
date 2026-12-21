@@ -12,10 +12,13 @@
   },
   "scripts": {
     "test": "pnpm -r --if-present test",
-    "typecheck": "pnpm -r --if-present typecheck"
+    "typecheck": "pnpm -r --if-present typecheck",
+    "dev": "pnpm --filter @groundhog/web dev",
+    "smoke": "node tools/smoke/play.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }

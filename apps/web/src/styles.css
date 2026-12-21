@@ -1,0 +1,226 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  color: #3e2723;
+  background: #cfe3f2;
+}
+
+.game,
+.canvas-host {
+  position: fixed;
+  inset: 0;
+}
+
+.loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.2rem;
+}
+
+.panel {
+  background: #fffdf7ee;
+  border: 1px solid #d7ccc8;
+  border-radius: 10px;
+  padding: 8px 12px;
+  box-shadow: 0 2px 8px #0002;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.muted {
+  color: #8d6e63;
+  font-size: 0.85em;
+}
+
+.hud-top {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  pointer-events: none;
+}
+
+.hud-top > * {
+  pointer-events: auto;
+}
+
+.sky {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: linear-gradient(#90caf9ee, #e3f2fdee);
+}
+
+.speeds,
+.hud-tools {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.speeds label,
+.hud-tools label {
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.speeds input,
+.hud-tools input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.speeds label.on,
+.hud-tools label.on {
+  background: #8b5a2b;
+  color: #fff;
+}
+
+.speeds label:has(input:focus-visible),
+.hud-tools label:has(input:focus-visible) {
+  outline: 2px solid #1e88e5;
+}
+
+.hud-tools {
+  position: fixed;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100% - 20px);
+}
+
+kbd {
+  font-size: 0.75em;
+  opacity: 0.7;
+}
+
+.inspector {
+  position: fixed;
+  top: 80px;
+  right: 10px;
+  width: 280px;
+}
+
+.inspector header,
+.pedia header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.inspector header button,
+.pedia header button {
+  border: none;
+  background: none;
+}
+
+.field select {
+  font: inherit;
+  margin-left: 4px;
+}
+
+.slots {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.slot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px dashed #bcaaa4;
+}
+
+.slot.out {
+  border-style: solid;
+  border-color: #6d4c41;
+}
+
+.danger {
+  background: #ffebee;
+  border: 1px solid #e57373;
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+
+.toasts {
+  position: fixed;
+  bottom: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 4px;
+}
+
+.toast {
+  background: #4e342e;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+
+.help {
+  position: fixed;
+  bottom: 70px;
+  left: 10px;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  background: #0005;
+  display: grid;
+  place-items: center;
+}
+
+.pedia {
+  width: min(760px, calc(100% - 20px));
+  max-height: calc(100% - 40px);
+  overflow: auto;
+}
+
+.pedia table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pedia th,
+.pedia td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid #efebe9;
+  vertical-align: top;
+}
+
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: middle;
+}

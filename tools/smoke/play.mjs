@@ -1,0 +1,58 @@
+// Smoke test: load the game in a real browser, build a ring road with a groundhog hole, and watch it earn.
+// Usage: node tools/smoke/play.mjs [url] [outDir]   (uses the installed Microsoft Edge)
+import { chromium } from 'playwright-core';
+
+const url = process.argv[2] ?? 'http://localhost:3000';
+const out = process.argv[3] ?? '.';
+const browser = await chromium.launch({ channel: 'msedge' });
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+const errors = [];
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+page.on('pageerror', (e) => errors.push(String(e)));
+
+await page.goto(url);
+await page.waitForSelector('canvas');
+await page.waitForSelector('text=Burrowpedia');
+await page.screenshot({ path: `${out}/1-loaded.png` });
+
+// Screen position of a tile centre; the camera starts centred on tile (24,24) at scale 1.
+const at = (x, y) => ({ x: 700 + (x - y) * 32, y: 450 + (x + y - 48) * 16 });
+const click = async (x, y) => { const p = at(x, y); await page.mouse.click(p.x, p.y); };
+
+// Flagstone ring at distance 2 around the burrow (tiles 22..26).
+await page.keyboard.press('3');
+const ring = [];
+for (let x = 22; x <= 26; x++) ring.push([x, 22]);
+for (let y = 23; y <= 26; y++) ring.push([26, y]);
+for (let x = 25; x >= 22; x--) ring.push([x, 26]);
+for (let y = 25; y >= 23; y--) ring.push([22, y]);
+let p = at(...ring[0]);
+await page.mouse.move(p.x, p.y);
+await page.mouse.down();
+for (const t of ring) { p = at(...t); await page.mouse.move(p.x, p.y, { steps: 3 }); }
+await page.mouse.up();
+
+// A groundhog hole west of the ring, facing east.
+await page.keyboard.press('5');
+await click(21, 24);
+await page.keyboard.press('1');
+await page.waitForTimeout(1500);
+await page.screenshot({ path: `${out}/2-built.png` });
+
+// Fast-forward a couple of days at 16x.
+await page.getByText('16×').click();
+await page.waitForTimeout(4000);
+await page.screenshot({ path: `${out}/3-running.png` });
+await page.waitForTimeout(9000);
+const money = await page.locator('.hud-top .panel').nth(1).innerText();
+await page.screenshot({ path: `${out}/4-later.png` });
+
+// Inspect the burrow and open the Burrowpedia.
+await click(24, 24);
+await page.waitForTimeout(300);
+const inspector = await page.locator('.inspector').innerText().catch(() => '(no inspector)');
+await page.getByText('Burrowpedia').click();
+await page.screenshot({ path: `${out}/5-burrowpedia.png` });
+
+console.log(JSON.stringify({ money, inspector, errors }, null, 2));
+await browser.close();

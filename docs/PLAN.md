@@ -15,8 +15,6 @@ A non-commercial fan tribute to Spry Fox and Sparkypants' 2013 co-op factory gam
 | Tests | Vitest for the simulation; Playwright smoke tests for the app | |
 | Monorepo | pnpm workspaces: `apps/web`, `packages/sim`, `packages/content`, `convex/` | |
 
-Prerequisite: Node.js is not installed on the development machine yet. Install it with `pnpm env use --global lts`.
-
 ## Multiplayer model
 
 The world is a deterministic tile simulation. Hundreds of groundhogs move every tick, but they change only because of a small number of player actions. **Sync the actions, not the state.**
@@ -72,14 +70,15 @@ Worlds keep running while nobody is connected. `docs/RULES.md` §2 notes that, w
 
 ## Status
 - Done:
-  - recipedia analysis;
-  - draft rules spec, including set-recipe crafting (one-hop crafting; a waiting product blocks inputs).
+  - Phase 0 draft: the research and `docs/RULES.md`.
+  - Phase 1 core: `packages/content` (schemas, validator, small original starter set) and `packages/sim`. The simulation covers walkers, path timing, harvesting, selling, set-recipe workshops, the day cycle, commands, snapshots and hashes. 16 simulation tests and 4 content tests pass.
+  - Phase 2 first playable: `apps/web` (TanStack Start + Pixi). It has an isometric map, build tools, groundhogs that walk and hop, a HUD (day arc, money, speed), a workshop inspector and the Burrowpedia. `pnpm smoke` drives it in Edge and saves screenshots.
 - Next:
-  - install Node;
-  - scaffold the monorepo: TanStack Start app, Convex project, Vitest, lint and typecheck, CI;
-  - content schema;
-  - simulation core.
+  - Phase 2 polish: path-drag preview and undo; clearer feedback that new holes only send out groundhogs at dawn; draw walkers and buildings in depth order.
+  - Phase 3: the full original recipe tree.
+  - Phase 4: Convex. It needs a Convex account and `npx convex dev` login from the user.
 - Waiting on decisions: the open questions in `docs/RULES.md` §9.
+- Dev setup: Node is pinned per-project through `devEngines`, so nothing is installed globally. Run commands through `pnpm` (`pnpm dev`, `pnpm test`, `pnpm typecheck`, `pnpm smoke`).
 
 ## Phases
 
