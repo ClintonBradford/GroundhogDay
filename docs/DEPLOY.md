@@ -21,8 +21,9 @@ is baked into that environment's image.
    the image tag and the OCI labels (source, revision, version, created, licenses);
 2. runs `convex deploy` with that key (typechecked), which pushes the functions and schema
    and reports the deployment's URL;
-3. builds the `Dockerfile` for `linux/arm64` with `VITE_CONVEX_URL` set to that URL, and
-   pushes the image to ghcr.io.
+3. builds the `Dockerfile` for `linux/amd64` and `linux/arm64` with `VITE_CONVEX_URL` set
+   to that URL, and pushes one multi-arch image to ghcr.io. The Pis pull the arm64 variant;
+   Intel and AMD machines pull amd64.
 
 Argo CD Image Updater then moves dev to the new `:main` and live to the highest release
 tag; the pull-request generator deploys each labelled PR's image. Releasing is:

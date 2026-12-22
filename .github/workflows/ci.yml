@@ -24,9 +24,10 @@ concurrency:
 
 env:
   IMAGE_NAME: groundhogday
-  # The cluster is Raspberry Pi 4 (arm64). The build stage runs natively; only the runtime
-  # dependency install runs under QEMU.
-  PLATFORMS: linux/arm64
+  # One multi-arch image: arm64 for the cluster's Raspberry Pis, amd64 for Intel/AMD
+  # machines. The bundles are built once, natively; only the runtime dependency install runs
+  # per platform (under QEMU for arm64).
+  PLATFORMS: linux/amd64,linux/arm64
 
 jobs:
   test:
