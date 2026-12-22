@@ -17,7 +17,8 @@ is baked into that environment's image.
 
 `.github/workflows/ci.yml` tests every push and PR. For the three triggers above it then:
 
-1. picks the image tag and the Convex deploy key for the event;
+1. picks the Convex deploy key for the event, and has `docker/metadata-action` work out
+   the image tag and the OCI labels (source, revision, version, created, licenses);
 2. runs `convex deploy` with that key (typechecked), which pushes the functions and schema
    and reports the deployment's URL;
 3. builds the `Dockerfile` for `linux/arm64` with `VITE_CONVEX_URL` set to that URL, and
@@ -32,6 +33,10 @@ git tag v0.1.0 && git push origin v0.1.0
 
 Things to know:
 
+- **Dependencies are pinned for Dependabot.** Actions are pinned by commit SHA with the
+  version in a comment, and the base image by `tag@digest` in each `FROM`.
+  `.github/dependabot.yml` updates them weekly, along with npm. Node's major stays with
+  `devEngines` (^24), and pnpm's version comes from `packageManager`.
 - **Functions go out before the image.** For a few minutes the old image talks to the new
   functions, so schema and function changes must accept the previous client (add fields
   as optional, keep old mutations until the next release).

@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-#
 # The web image: the TanStack Start server on :8000. The game's backend is Convex cloud;
 # CI pushes the functions to the environment's Convex deployment first and passes that
 # deployment's URL in as VITE_CONVEX_URL, which Vite bakes into the client. Each image tag
@@ -7,18 +5,16 @@
 #
 #   docker build --build-arg VITE_CONVEX_URL=https://<deployment>.convex.cloud .
 
-# node:24-bookworm-slim (multi-arch index, pinned 2026-12-21)
-ARG NODE_IMAGE=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
-ARG PNPM_VERSION=12.30.1
+# Base images are written out in each FROM (tag@digest), not in ARGs, so that Dependabot
+# can keep them current. pnpm's version comes from package.json's packageManager.
 
 # ---- build: client and server bundles ---------------------------------------------------
 # Runs on the build host's arch: the bundles are arch-independent.
-FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
-ARG PNPM_VERSION
+FROM --platform=$BUILDPLATFORM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS build
 ENV CI=true
-RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+RUN npm install -g "$(node -p 'require("./package.json").packageManager.split("+")[0]')"
 COPY apps/web/package.json apps/web/
 COPY packages/content/package.json packages/content/
 COPY packages/sim/package.json packages/sim/
@@ -32,13 +28,12 @@ RUN test -n "$VITE_CONVEX_URL" || { echo "build with --build-arg VITE_CONVEX_URL
 
 # ---- deps: runtime node_modules, for the target arch -----------------------------------
 # The server bundle leaves React, TanStack, Convex's client and Pixi as imports.
-FROM ${NODE_IMAGE} AS deps
-ARG PNPM_VERSION
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS deps
 ARG TARGETARCH
 ENV CI=true
-RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g "$(node -p 'require("./package.json").packageManager.split("+")[0]')"
 COPY apps/web/package.json apps/web/
 COPY packages/content/package.json packages/content/
 COPY packages/sim/package.json packages/sim/
@@ -46,7 +41,7 @@ RUN --mount=type=cache,id=groundhog-pnpm-${TARGETARCH},target=/pnpm-store \
     pnpm install --frozen-lockfile --prod --filter "@groundhog/web" --store-dir /pnpm-store
 
 # ---- web ------------------------------------------------------------------------------
-FROM ${NODE_IMAGE} AS web
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS web
 ENV NODE_ENV=production PORT=8000
 COPY --from=deps /app /app
 COPY --from=build /src/apps/web/dist /app/apps/web/dist
