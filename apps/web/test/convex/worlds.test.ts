@@ -3,7 +3,8 @@ import { SIM_RULES } from '@groundhog/sim';
 import { api } from '../../convex/_generated/api';
 import { NEW_WORLD_CONTENT } from '../../convex/game';
 import { UNUSED_SEAT_MS } from '../../convex/limits';
-import { backend, newWorld, refusal, restore, signIn } from './setup.ts';
+import type { Id } from '../../convex/_generated/dataModel';
+import { backend, newWorld, refusal, restore, signIn, type Backend } from './setup.ts';
 
 afterEach(restore);
 
@@ -115,6 +116,44 @@ describe('finding worlds', () => {
     expect(await mine(alice.as, 'another browser')).toEqual([created]);
     expect(await mine(t, 'alice')).toEqual([joined, created]);
     expect(await mine(t, 'stranger')).toEqual([]);
+  });
+});
+
+describe("players' names in the lobby", () => {
+  const names = async (t: Backend) => (await t.query(api.worlds.list))[0]!.players;
+  const join = (t: Backend, worldId: Id<'worlds'>, name: string) => t.mutation(api.worlds.join, { worldId, sessionId: name, name });
+
+  it("don't come from the players' own rows, which change with every command", async () => {
+    const t = backend();
+    const worldId = await newWorld(t, { listed: true, seats: 3 });
+    expect(await names(t)).toEqual([]);
+    await join(t, worldId, 'Ann');
+    await join(t, worldId, 'Bob');
+    await t.run(async (ctx) => {
+      for (const p of await ctx.db.query('players').collect()) await ctx.db.patch('players', p._id, { name: 'changed' });
+    });
+    expect(await names(t)).toEqual(['Ann', 'Bob']);
+  });
+
+  it('follow a seat to its new player', async () => {
+    const t = backend();
+    const worldId = await newWorld(t, { listed: true, seats: 2 });
+    await join(t, worldId, 'Ann');
+    await join(t, worldId, 'Bob');
+    await t.mutation(api.commands.submit, { worldId, sessionId: 'Bob', cmd: { type: 'clear' } });
+    vi.advanceTimersByTime(UNUSED_SEAT_MS + 1000);
+    await join(t, worldId, 'Cat');
+    expect(await names(t)).toEqual(['Cat', 'Bob']);
+  });
+
+  it('are found for worlds from before they were copied', async () => {
+    const t = backend();
+    const worldId = await newWorld(t, { listed: true, seats: 3 });
+    await join(t, worldId, 'Ann');
+    await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { playerNames: undefined }));
+    expect(await names(t)).toEqual(['Ann']);
+    await join(t, worldId, 'Bob');
+    expect(await names(t)).toEqual(['Ann', 'Bob']);
   });
 });
 
