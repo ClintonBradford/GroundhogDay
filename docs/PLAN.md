@@ -146,11 +146,12 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
 - Original recipe tree in `packages/content`, tuned to the recipedia statistics:
   - 4 common materials, plus one gem per player from a pool of about 9;
   - recipes with 1–5 inputs, chaining up to about 11 steps deep;
-  - one fixed form per recipe (no mastery levels; RULES §6), with gem goods worth more than gem-free goods of the same depth;
+  - one fixed form per recipe (no recipe levels; RULES §6), with gem goods worth more than gem-free goods of the same depth;
   - altar wants tuned so a world takes the intended time.
 - An in-game recipe browser (the "Burrowpedia") generated from the same data.
 - Balancing tools: a headless simulation runner that reports throughput.
 - Deferred: freeform workshops, which need their own prefix-free recipe tree (`docs/RULES.md` §5).
+- Option for a later version: recipe levels and golden goods (`docs/RULES.md` §6).
 
 ### Phase 4: Multiplayer on Convex
 - Schema: `worlds`, `players`, `commands`, `snapshots`, `presence`.

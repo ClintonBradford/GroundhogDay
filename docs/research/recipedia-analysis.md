@@ -36,7 +36,7 @@ Every recipe has 4 variants, keyed by level 0, 5, 15 and 30.
   - 5→4→3→2, which gets simpler (24 recipes);
   - constant (61 recipes);
   - 2→3→4→5, which gets deeper but pays more (18 recipes).
-- `[OPEN]` What "level" counts: player level, how often the recipe has been crafted, or world progression. The archive shows only level 0 as active.
+- **What "level" counts:** an upgrade level for each crafted good, raised with skill points and golden goods (wiki, "Leap Day Updates", July to September 2013). The archive shows only level 0 as active. Levels are an option for a later version (RULES §6).
 
 ## Takeaways for the design
 - Value is easy to model: sum the inputs and multiply. One multiplier per recipe variant is enough.
