@@ -19,6 +19,8 @@ const submit = (t: Backend, worldId: Id<'worlds'>, x = 11, y = 11) => t.mutation
 const world = (t: Backend, worldId: Id<'worlds'>) => t.run(async (ctx) => (await ctx.db.get('worlds', worldId))!);
 const snapshots = (t: Backend, worldId: Id<'worlds'>) =>
   t.run(async (ctx) => await ctx.db.query('snapshots').withIndex('by_world_tick', (q) => q.eq('worldId', worldId)).collect());
+/** A stand-in state for snapshots whose contents don't matter. */
+const data = '{}';
 const commands = (t: Backend, worldId: Id<'worlds'>) =>
   t.run(async (ctx) => await ctx.db.query('commands').withIndex('by_world_tick', (q) => q.eq('worldId', worldId)).collect());
 
@@ -51,6 +53,7 @@ describe('snapshots', () => {
   it('match a replay of the log, then stop when the commands do', async () => {
     const t = backend();
     const worldId = await seated(t);
+    const first = await t.query(api.snapshots.latest, { worldId });
     await submit(t, worldId, 11, 11);
     vi.advanceTimersByTime(2000);
     await submit(t, worldId, 12, 11);
@@ -58,13 +61,17 @@ describe('snapshots', () => {
     expect(await t.run(async (ctx) => await ctx.db.system.query('_scheduled_functions').collect())).toHaveLength(1);
 
     await pass(t, CYCLE_MS + SNAPSHOT_MARGIN_MS + 1000);
-    const [first, taken] = await snapshots(t, worldId);
+    const [, taken] = await snapshots(t, worldId);
     expect(taken!.tick).toBe(cycleHops);
     const replayed = fromSnapshot(content, JSON.parse(first!.data));
     advance(replayed, await t.query(api.commands.after, { worldId, after: { tick: 0, seq: -1 } }), cycleHops);
     expect(replayed.path.filter((p) => p > 0)).toHaveLength(2);
     expect(taken!.hash).toBe(stateHash(replayed));
-    expect((await t.query(api.snapshots.latest, { worldId }))!.tick).toBe(cycleHops);
+    const latest = (await t.query(api.snapshots.latest, { worldId }))!;
+    expect(latest).toMatchObject({ tick: cycleHops, hash: taken!.hash });
+    expect(stateHash(fromSnapshot(content, JSON.parse(latest.data)))).toBe(latest.hash);
+    // What clients stay subscribed to leaves the state out.
+    expect(await t.query(api.snapshots.latestHash, { worldId })).toEqual({ tick: cycleHops, hash: taken!.hash });
 
     expect((await world(t, worldId)).snapshotDue).toBeUndefined();
     await pass(t, 3 * CYCLE_MS);
@@ -81,6 +88,7 @@ describe('snapshots', () => {
     }
     const kept = (await snapshots(t, worldId)).map((s) => s.tick);
     expect(kept).toHaveLength(3);
+    expect(await t.run(async (ctx) => (await ctx.db.query('snapshotData').collect()).length)).toBe(3);
     const log = await commands(t, worldId);
     expect(log.length).toBeGreaterThan(0);
     expect(Math.min(...log.map((c) => c.tick))).toBeGreaterThanOrEqual(kept[0]!);
@@ -92,11 +100,10 @@ describe('snapshots', () => {
     await submit(t, worldId);
     const { snapshotDue: due } = await world(t, worldId);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const [first] = await snapshots(t, worldId);
     await t.mutation(internal.snapshots.save, {
       worldId,
       due: due!,
-      snapshot: { tick: cycleHops, hash: 1, data: first!.data, completedAt: null, completesAt: null, recheckFrom: 0, recent: 0 },
+      snapshot: { tick: cycleHops, hash: 1, data, completedAt: null, completesAt: null, recheckFrom: 0, recent: 0 },
     });
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
@@ -110,11 +117,31 @@ describe('snapshots', () => {
     const worldId = await seated(t);
     await submit(t, worldId);
     const { snapshotDue: due } = await world(t, worldId);
-    const [first] = await snapshots(t, worldId);
-    const save = { tick: cycleHops, hash: 1, data: first!.data, completedAt: null, completesAt: null, recheckFrom: 0, recent: 1 };
+    const save = { tick: cycleHops, hash: 1, data, completedAt: null, completesAt: null, recheckFrom: 0, recent: 1 };
     await t.mutation(internal.snapshots.save, { worldId, due: due! - 1, snapshot: save });
     expect(await snapshots(t, worldId)).toHaveLength(1);
     expect((await world(t, worldId)).snapshotDue).toBe(due);
+  });
+
+  it('still load, and carry on, from before their state moved to a document of its own', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    const start = (await t.query(api.snapshots.latest, { worldId }))!;
+    await t.run(async (ctx) => {
+      const [s] = await ctx.db.query('snapshots').collect();
+      await ctx.db.delete('snapshotData', s!.dataId!);
+      await ctx.db.replace('snapshots', s!._id, { worldId, ...start });
+    });
+    expect(await t.query(api.snapshots.latest, { worldId })).toEqual(start);
+    expect(await t.query(api.snapshots.latestHash, { worldId })).toEqual({ tick: 0, hash: start.hash });
+    for (let day = 0; day < 3; day++) {
+      await submit(t, worldId, 5 + day, 11);
+      await pass(t, CYCLE_MS + SNAPSHOT_MARGIN_MS + 1000);
+      await pass(t, 0);
+    }
+    const kept = await snapshots(t, worldId);
+    expect(kept).toHaveLength(3);
+    expect(kept.every((s) => s.dataId && s.data === undefined)).toBe(true);
   });
 
   it('are scheduled afresh when the pending job is long overdue', async () => {

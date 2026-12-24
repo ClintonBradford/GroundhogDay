@@ -1,8 +1,8 @@
 import { v } from 'convex/values';
 import { fastForward, fromSnapshot, replay, stateHash, toSnapshot, type Command, type Scheduled } from '@groundhog/sim';
 import { internal } from './_generated/api';
-import type { Id } from './_generated/dataModel';
-import { internalAction, internalMutation, internalQuery, query, type MutationCtx } from './_generated/server';
+import type { Doc, Id } from './_generated/dataModel';
+import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { commandsAfter, cursor } from './commands';
 import { content, cycleHops, snapshotTarget } from './game';
 import { scheduleSnapshot } from './schedule';
@@ -20,14 +20,46 @@ const KEEP_SNAPSHOTS = 3;
 /** Commands deleted per mutation while pruning. */
 const PRUNE_BATCH = 500;
 
+/** The world's newest snapshot, without its state. */
+async function newest(ctx: QueryCtx, worldId: Id<'worlds'>) {
+  return await ctx.db
+    .query('snapshots')
+    .withIndex('by_world_tick', (q) => q.eq('worldId', worldId))
+    .order('desc')
+    .first();
+}
+
+/** The world's newest snapshot, with its state. */
+async function newestWithData(ctx: QueryCtx, worldId: Id<'worlds'>) {
+  const s = await newest(ctx, worldId);
+  if (!s) return null;
+  const data = s.dataId ? (await ctx.db.get('snapshotData', s.dataId))?.data : s.data;
+  if (data === undefined) throw new Error(`snapshot ${s._id} has no data`);
+  return { tick: s.tick, hash: s.hash, data };
+}
+
+export async function insertSnapshot(ctx: MutationCtx, worldId: Id<'worlds'>, { tick, hash, data }: { tick: number; hash: number; data: string }) {
+  const dataId = await ctx.db.insert('snapshotData', { data });
+  await ctx.db.insert('snapshots', { worldId, tick, hash, dataId });
+}
+
+export async function deleteSnapshot(ctx: MutationCtx, s: Doc<'snapshots'>) {
+  if (s.dataId) await ctx.db.delete('snapshotData', s.dataId);
+  await ctx.db.delete('snapshots', s._id);
+}
+
+/** The newest snapshot in full, to load a world from. Too big to subscribe to: follow `latestHash` instead. */
 export const latest = query({
   args: { worldId: v.id('worlds') },
+  handler: async (ctx, { worldId }) => await newestWithData(ctx, worldId),
+});
+
+/** The newest snapshot's tick and hash, for clients to check their own state against. */
+export const latestHash = query({
+  args: { worldId: v.id('worlds') },
   handler: async (ctx, { worldId }) => {
-    return await ctx.db
-      .query('snapshots')
-      .withIndex('by_world_tick', (q) => q.eq('worldId', worldId))
-      .order('desc')
-      .first();
+    const s = await newest(ctx, worldId);
+    return s && { tick: s.tick, hash: s.hash };
   },
 });
 
@@ -35,11 +67,7 @@ export const loadForAdvance = internalQuery({
   args: { worldId: v.id('worlds') },
   handler: async (ctx, { worldId }) => {
     const world = await ctx.db.get('worlds', worldId);
-    const snapshot = await ctx.db
-      .query('snapshots')
-      .withIndex('by_world_tick', (q) => q.eq('worldId', worldId))
-      .order('desc')
-      .first();
+    const snapshot = await newestWithData(ctx, worldId);
     if (!world || !snapshot) return null;
     return { world, snapshot };
   },
@@ -155,13 +183,13 @@ export const save = internalMutation({
         await ctx.db.patch('worlds', worldId, { snapshotDue: retry });
         return;
       }
-      await ctx.db.insert('snapshots', { worldId, tick, hash: snapshot.hash, data: snapshot.data });
+      await insertSnapshot(ctx, worldId, snapshot);
       const kept = await ctx.db
         .query('snapshots')
         .withIndex('by_world_tick', (q) => q.eq('worldId', worldId))
         .order('desc')
         .take(KEEP_SNAPSHOTS + 10);
-      for (const s of kept.slice(KEEP_SNAPSHOTS)) await ctx.db.delete('snapshots', s._id);
+      for (const s of kept.slice(KEEP_SNAPSHOTS)) await deleteSnapshot(ctx, s);
       await pruneBefore(ctx, worldId, kept[Math.min(KEEP_SNAPSHOTS, kept.length) - 1]!.tick);
     }
 
@@ -188,12 +216,7 @@ export const save = internalMutation({
 });
 
 async function latestTick(ctx: MutationCtx, worldId: Id<'worlds'>) {
-  const s = await ctx.db
-    .query('snapshots')
-    .withIndex('by_world_tick', (q) => q.eq('worldId', worldId))
-    .order('desc')
-    .first();
-  return s?.tick ?? 0;
+  return (await newest(ctx, worldId))?.tick ?? 0;
 }
 
 /** Delete commands before `tick` (no kept snapshot needs them), a batch now and the rest in follow-ups. */
