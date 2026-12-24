@@ -128,9 +128,26 @@ Freeform will return as an optional per-workshop mode **with its own prefix-free
 - **Diverse-gems rule:** a recipe that asks for N gems needs N *different* gems, so multi-gem goods need several players' input.
 - **[D] Gem goods are worth more.** Anything containing a gem must be worth more than every gem-free good of the same depth. The content validator enforces this.
 - **Size of the tree:** about 130 crafted goods, 2–5 inputs each, depth 1–11.
-- **[D] No mastery levels.** Every recipe has one fixed form (the original's level variants are dropped).
+- **[D] No recipe levels in this version.** Every recipe has one fixed form. The original's levels are deferred (below).
 - **[D]** GroundhogDay's tree is original groundhog-themed content tuned to these statistics.
 - **Burrowpedia:** the in-game recipe browser, generated from the content data.
+
+### Deferred: recipe levels and golden goods
+
+An option for a later version, not planned work.
+
+How the original did it [W, R]:
+- Each crafted good had a level. Players raised it with skill points and with golden goods. Delivering a good gave a chance of a golden version of it or of its ingredients.
+- Every level raised the price a little (the wiki shows this for one good). At levels 5, 15 and 30 the recipe itself changed. By level 30 the average multiplier had gone from 1.24 to 2.45; about a third of recipes needed fewer inputs, and a sixth needed more. Players could go back to any earlier form.
+- `[OPEN]` Whether a level applied to one workshop or to all of a player's workshops. The sources don't say.
+
+Why it may be worth adding: deep goods get cheaper as players invest in them. The original's dearest good fell from 2,256 raw goods at level 0 to 674 at level 30.
+
+What it would need here:
+- **A way to earn golden goods without chance,** because a day must play out the same every time (§2). They could come from every so many sales of a good, or from altars.
+- **Levels that last.** Like money, they would carry over at dawn and be saved with the world.
+- **Several forms per recipe** in the content schema.
+- **A new balance pass.** Levels make goods cheaper, so the altars' wants would have to grow with them.
 
 ## 7. Goals and modifiers
 
@@ -173,7 +190,7 @@ Freeform will return as an optional per-workshop mode **with its own prefix-free
 - The exact queueing rule for walkers waiting behind each other.
 - Retheme names for the remaining concepts (shrines, totems, hand-offs, rail).
 
-Settled: no mastery levels; days are independent; walkers never turn back and act only on arrival; maypoles for expansion; gems; altars; art direction (§10).
+Settled: no recipe levels in this version (§6); days are independent; walkers never turn back and act only on arrival; maypoles for expansion; gems; altars; art direction (§10).
 
 ## 10. Art direction [D]
 
