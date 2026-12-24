@@ -15,15 +15,13 @@ import type { ConvexReactClient } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
-import { SNAPSHOT_MARGIN_MS } from '../../convex/game';
+import { COMMAND_PAGE, LIVE_COMMAND_PAGE, SNAPSHOT_MARGIN_MS } from '../../convex/game';
 import { CommandFeed } from './command-feed.ts';
 import type { GameSource } from './source.ts';
 
 /** Local checkpoints for rollback: one every this many hops, and at every cycle boundary. */
 const CHECKPOINT_EVERY = 16;
 const KEEP_CHECKPOINTS = 80;
-/** Must match convex/commands.ts PAGE: a full page means there may be more after its last row. */
-const COMMAND_PAGE = 256;
 /** Most hops simulated in one frame before yielding (catching up after a background tab). */
 const FRAME_BUDGET_HOPS = 20_000;
 
@@ -82,8 +80,9 @@ export class NetGame implements GameSource {
     this.world = fromSnapshot(this.content, JSON.parse(init.snapshot.data));
     this.saveCheckpoint();
     this.commands = new CommandFeed({
-      pageSize: COMMAND_PAGE,
-      watch: (after) => init.client.watchQuery(api.commands.after, { worldId: init.worldId, after }),
+      pageSize: { catchUp: COMMAND_PAGE, live: LIVE_COMMAND_PAGE },
+      fetch: (after, limit) => init.client.query(api.commands.after, { worldId: init.worldId, after, limit }),
+      watch: (after, limit) => init.client.watchQuery(api.commands.after, { worldId: init.worldId, after, limit }),
       // The server trusts commands this old to have committed when it takes a snapshot; so do we.
       settledTick: () => this.serverTick() - Math.ceil(SNAPSHOT_MARGIN_MS / this.hopMs),
       onRows: (rows) => this.receive(rows),

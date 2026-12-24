@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_REBUILD } from '@groundhog/sim';
 import { api } from '../../convex/_generated/api';
-import { PAGE } from '../../convex/commands';
-import { INPUT_DELAY_MS, seqFor, tickAt } from '../../convex/game';
+import { COMMAND_PAGE as PAGE, INPUT_DELAY_MS, seqFor, tickAt } from '../../convex/game';
 import { backend, newWorld, refusal, restore, type Backend } from './setup.ts';
 
 afterEach(restore);
@@ -98,5 +97,9 @@ describe('commands.after', () => {
       after = { tick: last.tick, seq: last.seq };
     }
     expect(seen).toEqual(Array.from({ length: total }, (_, i) => i));
+
+    const page = (limit: number) => t.query(api.commands.after, { worldId, after: { tick: 0, seq: -1 }, limit });
+    expect((await page(7)).map((r) => r.seq)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    for (const limit of [0, -1, 1.5, PAGE + 1, Infinity]) expect(await refusal(page(limit))).toMatch(/limit must be/);
   });
 });

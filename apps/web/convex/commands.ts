@@ -2,7 +2,7 @@ import { ConvexError, v, type Infer } from 'convex/values';
 import { MAX_REBUILD, onMap, type Command } from '@groundhog/sim';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
-import { ACTIVITY_RESOLUTION_MS, content, INPUT_DELAY_MS, seqFor, tickAt } from './game';
+import { ACTIVITY_RESOLUTION_MS, COMMAND_PAGE, content, INPUT_DELAY_MS, seqFor, tickAt } from './game';
 import { commandCost, spend } from './limits';
 import { needsSnapshot, scheduleSnapshot } from './schedule';
 import { commandArgs } from './validators';
@@ -98,9 +98,6 @@ export const submit = mutation({
   },
 });
 
-/** Most commands returned by one `after` query. A command is at most a few KB (MAX_REBUILD), so a page stays well inside the read limit. */
-export const PAGE = 256;
-
 /** A position in replay order: commands sort by tick, then seq. */
 export const cursor = v.object({ tick: v.number(), seq: v.number() });
 
@@ -132,13 +129,14 @@ export async function commandsAfter(
 }
 
 /**
- * Commands after a cursor, in replay order. Start from { tick: snapshot tick, seq: -1 }; when a page fills,
- * clients also subscribe from its last row (src/game/command-feed.ts).
+ * Up to `limit` commands after a cursor, in replay order. Start from { tick: snapshot tick, seq: -1 }; when a
+ * page fills, clients also subscribe from its last row (src/game/command-feed.ts).
  */
 export const after = query({
-  args: { worldId: v.id('worlds'), after: cursor },
-  handler: async (ctx, { worldId, after }) => {
-    const rows = await commandsAfter(ctx, worldId, after, PAGE);
+  args: { worldId: v.id('worlds'), after: cursor, limit: v.optional(v.number()) },
+  handler: async (ctx, { worldId, after, limit = COMMAND_PAGE }) => {
+    if (!Number.isInteger(limit) || limit < 1 || limit > COMMAND_PAGE) throw new ConvexError(`limit must be 1–${COMMAND_PAGE}`);
+    const rows = await commandsAfter(ctx, worldId, after, limit);
     return rows.map((r) => ({ tick: r.tick, seq: r.seq, cmd: r.cmd as Command }));
   },
 });
