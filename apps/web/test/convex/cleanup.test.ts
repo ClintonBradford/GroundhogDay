@@ -6,7 +6,7 @@ import { backend, newWorld, restore, type Backend } from './setup.ts';
 
 afterEach(restore);
 
-const TABLES = ['worlds', 'players', 'commands', 'snapshots'] as const;
+const TABLES = ['worlds', 'players', 'commands', 'snapshots', 'snapshotData'] as const;
 const counts = (t: Backend) =>
   t.run(async (ctx) => Object.fromEntries(await Promise.all(TABLES.map(async (table) => [table, (await ctx.db.query(table).collect()).length]))));
 
@@ -35,7 +35,7 @@ describe('cleanup.reap', () => {
     await reap(t);
     expect(await t.query(api.worlds.get, { worldId: old })).toBeNull();
     expect(await t.query(api.worlds.get, { worldId: recent })).not.toBeNull();
-    expect(await counts(t)).toEqual({ worlds: 1, players: 1, commands: 0, snapshots: 1 });
+    expect(await counts(t)).toEqual({ worlds: 1, players: 1, commands: 0, snapshots: 1, snapshotData: 1 });
   });
 
   it('spares a world whose newest command is more recent than its recorded activity', async () => {
@@ -59,6 +59,6 @@ describe('cleanup.reap', () => {
     await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { lastActiveAt: undefined }));
     vi.advanceTimersByTime(WORLD_TTL_MS + 1);
     await reap(t);
-    expect(await counts(t)).toEqual({ worlds: 0, players: 0, commands: 0, snapshots: 0 });
+    expect(await counts(t)).toEqual({ worlds: 0, players: 0, commands: 0, snapshots: 0, snapshotData: 0 });
   });
 });

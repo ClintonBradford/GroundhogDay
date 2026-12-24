@@ -70,12 +70,20 @@ export default defineSchema({
   })
     .index('by_world_tick', ['worldId', 'tick', 'seq']),
 
-  /** Authoritative world state at a cycle boundary, covering every command with tick < snapshot tick. */
+  /**
+   * Authoritative world state at a cycle boundary, covering every command with tick < snapshot tick. The state
+   * itself is tens of KB and rarely needed, so it is a document of its own: reading a snapshot's tick and hash
+   * doesn't read it.
+   */
   snapshots: defineTable({
     worldId: v.id('worlds'),
     tick: v.number(),
     hash: v.number(),
-    /** JSON of @groundhog/sim's Snapshot. */
-    data: v.string(),
+    dataId: v.optional(v.id('snapshotData')),
+    /** Legacy: the state itself, on snapshots from before `dataId`. */
+    data: v.optional(v.string()),
   }).index('by_world_tick', ['worldId', 'tick']),
+
+  /** A snapshot's state: JSON of @groundhog/sim's Snapshot. Created and deleted with its row in `snapshots`. */
+  snapshotData: defineTable({ data: v.string() }),
 });

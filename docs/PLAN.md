@@ -28,7 +28,7 @@ The world is a deterministic tile simulation. Hundreds of groundhogs move every 
 - **Snapshots.** Snapshots follow activity: the first command after a snapshot schedules the next, at the first day boundary after it (plus a settling margin), and it keeps coming each day while commands do. A quiet world takes none, because its latest snapshot and a fast-forward give its state exactly, so it costs no server time. Each snapshot also fast-forwards ahead to predict when the last altar fills, so the lobby can show completion without simulating. The latest three snapshots are kept, and commands older than the oldest of them are pruned. Late joiners and reconnecting clients load the latest snapshot and then the commands since it.
 - **Ordering.** Within a tick, commands are ordered by a seat priority that rotates each tick, then by each player's own sequence number. No counter is shared between players, so their commands never conflict on the server.
 - **Lifetime.** A daily job deletes worlds with no commands or visits for a week, finished or not.
-- **Desync detection.** Each snapshot stores a state hash. Clients compare their hash at that tick and resync on a mismatch.
+- **Desync detection.** Each snapshot stores a state hash. Clients follow only the hash, compare it with their own at that tick, and download the state itself on a mismatch or when they have fallen behind.
 - **Optimistic UI.** A client shows its own placement immediately. If the server rejects it, the next query update rolls it back.
 - **Presence** (cursors, who is online) lives in a separate, lightweight, non-persistent table.
 
