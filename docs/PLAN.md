@@ -49,14 +49,13 @@ Players' actions can conflict, for example two players claiming the same region 
    - While a player drags out a path or a claim, they hold a short lease on those tiles. Other players see the tiles as reserved, so most collisions never happen.
 
 **As built (Phase 4 MVP).**
-- The server only authenticates the seat, assigns the tick (the server clock plus a 300 ms input delay, plus 1) and the sequence number (a per-world counter), and stores the command.
+- The server checks the player's seat and that the command is well formed, assigns the tick (the server clock plus a 300 ms input delay, plus 1) and the sequence number (from the seats' rotating priority and the player's own counter), and stores the command.
 - All validity checks, including conflicting claims on the same tiles, happen in the simulation when the command takes effect (point 4). The command with the lower sequence number wins, and every client computes the same verdict.
 - The chunked structural tables in point 2 are therefore not built yet. They would only add earlier feedback and anti-griefing, and can be added if the load test or play shows a need.
 - Tile leases are also not built yet.
 
 **Performance to be measured later.** Several choices above are provisional until they can be benchmarked:
 - chunk size, which trades contention against how much each transaction reads;
-- a per-world sequence counter, which serializes every command, against alternatives such as per-chunk sequences or ordering by commit time;
 - input-delay length against how often rollback happens and what replay costs;
 - lease length and lease write volume;
 - rollback through snapshot reload against keeping an in-memory ring of recent states.

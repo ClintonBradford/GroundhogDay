@@ -34,7 +34,7 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
   - It is paid out every 8 hops (about 5 s), each payment a prorated share of the full day and night cycle at the current layout's rate. A layout left unchanged for a whole cycle earns exactly one day's income. A layout finished late in the day earns only for the rest of that day.
   - Visible sales are for show and credit nothing themselves.
   - [D] Income is a pure function of the layout, so every client computes the same figure, and offline catch-up multiplies it with no simulation beyond one day.
-- **[D] Days are independent.** Each dawn clears everything except what is built: walkers, workshop slots and products, and carried goods all go, and nodes restock. A day depends only on the built layout (buildings, roads, territory, and which altar wants are already filled). Movement has no randomness, so a day with no new commands plays out exactly like the previous one, and like the reconciled day.
+- **[D] Days are independent.** Each dawn clears everything except what is built: walkers, workshop slots and products, and carried goods all go, and nodes restock. A day depends only on the built layout (buildings, roads and territory). Movement has no randomness, so a day with no new commands plays out exactly like the previous one, and like the reconciled day.
   - Only running totals carry over: money. Altars start again each dawn too (§7).
 
 ## 3. Walkers (groundhogs, and later carts)
