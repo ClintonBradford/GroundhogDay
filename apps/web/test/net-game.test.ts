@@ -1,4 +1,4 @@
-import { advance, createWorld, fromSnapshot, SIM_RULES, stateHash, toSnapshot, type Scheduled } from '@groundhog/sim';
+import { advance, createWorld, fromSnapshot, packSnapshot, SIM_RULES, stateHash, toSnapshot, type Scheduled } from '@groundhog/sim';
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Id } from '../convex/_generated/dataModel';
@@ -16,7 +16,7 @@ function server(log: Scheduled[]) {
   const snapshotAt = (tick: number) => {
     const w = fromSnapshot(content, first);
     advance(w, log, tick);
-    return { tick, hash: stateHash(w), data: JSON.stringify(toSnapshot(w)) };
+    return { tick, hash: stateHash(w), data: packSnapshot(content, toSnapshot(w)) };
   };
   const s = {
     latest: snapshotAt(0),
@@ -38,6 +38,7 @@ function server(log: Scheduled[]) {
   const client = {
     query: async (ref: FunctionReference<'query'>, args: never) => {
       if (getFunctionName(ref) === 'commands:after') return read(args);
+      expect(args).toEqual({ worldId: 'w', packed: true });
       s.downloads++;
       await Promise.resolve();
       s.tickOnArrival = game.world.tick;

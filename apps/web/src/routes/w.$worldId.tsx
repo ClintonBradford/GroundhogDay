@@ -21,7 +21,7 @@ function SharedWorld() {
         if (!(await convex.query(api.worlds.get, { worldId: id }))) throw new Error(GONE);
         const seat = await convex.mutation(api.worlds.join, { worldId: id, sessionId: session, name: playerName() });
         const world = await convex.query(api.worlds.get, { worldId: id });
-        const snapshot = await convex.query(api.snapshots.latest, { worldId: id });
+        const snapshot = await convex.query(api.snapshots.latest, { worldId: id, packed: true });
         if (!world || !snapshot) throw new Error(GONE);
         const { canPlay, NetGame, measureClockOffset, OUTDATED } = await import('#/game/net-game.ts');
         if (!canPlay(world)) throw new Error(OUTDATED);

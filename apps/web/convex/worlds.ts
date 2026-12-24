@@ -1,11 +1,11 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
-import { createWorld, SIM_RULES, stateHash, toSnapshot } from '@groundhog/sim';
+import { createWorld, SIM_RULES } from '@groundhog/sim';
 import type { Doc } from './_generated/dataModel';
 import { env, mutation, query, type QueryCtx } from './_generated/server';
 import { ACTIVITY_RESOLUTION_MS, completionTick, contentId, contentOf, DEFAULT_HOP_MS, layoutFor, MAX_SEATS, NEW_WORLD_CONTENT } from './game';
 import { MAX_SESSION_ID, UNUSED_SEAT_MS } from './limits';
-import { insertSnapshot } from './snapshots';
+import { insertSnapshot, pack } from './snapshots';
 
 /** At most this many worlds may be created in any one minute, by everyone together: a backstop. */
 const CREATE_PER_MINUTE = 60;
@@ -67,7 +67,7 @@ export const create = mutation({
       listed: args.listed || undefined,
     });
     // The only snapshot until someone acts: with no commands, it and a fast-forward give the world exactly.
-    await insertSnapshot(ctx, worldId, { tick: 0, hash: stateHash(world), data: JSON.stringify(toSnapshot(world)) });
+    await insertSnapshot(ctx, worldId, pack(world));
     return worldId;
   },
 });
