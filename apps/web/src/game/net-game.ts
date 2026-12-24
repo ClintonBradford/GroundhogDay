@@ -73,6 +73,8 @@ export class NetGame implements GameSource {
   private resyncs = 0;
   private rollbacks = 0;
   private notice: string | null = null;
+  /** Why the last command wasn't accepted, until one is. */
+  private sendError: string | null = null;
 
   constructor(private init: NetGameInit) {
     this.player = init.seat;
@@ -99,6 +101,7 @@ export class NetGame implements GameSource {
     const parts = [`${this.init.world.name} · seat ${this.player + 1}`];
     if (this.rollbacks) parts.push(`${this.rollbacks} rollback${this.rollbacks > 1 ? 's' : ''}`);
     if (this.resyncs) parts.push(`${this.resyncs} resync${this.resyncs > 1 ? 's' : ''}`);
+    if (this.sendError) parts.push(this.sendError);
     if (this.notice) parts.push(this.notice);
     return parts.join(' · ');
   }
@@ -123,11 +126,12 @@ export class NetGame implements GameSource {
         return send();
       })
       .then(({ tick, seq }) => {
+        this.sendError = null;
         entry.at = `${tick}:${seq}`;
         if (this.seen.has(entry.at)) this.dropSubmission(entry);
       })
       .catch((e: unknown) => {
-        this.notice = `send failed: ${e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e)}`;
+        this.sendError = `send failed: ${e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e)}`;
         this.dropSubmission(entry);
       });
   }

@@ -1,25 +1,35 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
 import { createWorld, stateHash, toSnapshot } from '@groundhog/sim';
-import { env, mutation, query } from './_generated/server';
+import type { Doc } from './_generated/dataModel';
+import { env, mutation, query, type QueryCtx } from './_generated/server';
 import { ACTIVITY_RESOLUTION_MS, content, DEFAULT_HOP_MS, layoutFor, MAX_SEATS } from './game';
+import { MAX_SESSION_ID, UNUSED_SEAT_MS } from './limits';
 
 /** At most this many worlds may be created in any one minute, by everyone together: a backstop. */
 const CREATE_PER_MINUTE = 60;
 /** At most this many worlds may be created by one signed-in player in any one hour. */
 const CREATE_PER_HOUR_EACH = 5;
+/** Worlds shown in each of the lobby's lists. */
+const LIST_LENGTH = 20;
 
 export const create = mutation({
   args: {
     name: v.string(),
     seats: v.number(),
-    /** Hop length in ms; shorter than normal is useful for testing. */
+    /** Show it to everyone in the lobby. Unless this is set, only people given its link can find it. */
+    listed: v.optional(v.boolean()),
+    /**
+     * Hop length in ms; shorter than normal is useful for testing. A fast world takes snapshots as many times
+     * more often, so only test deployments (ANONYMOUS_WORLDS) accept it.
+     */
     hopMs: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const name = args.name.trim().slice(0, 60) || 'Groundhog world';
     if (!Number.isInteger(args.seats) || args.seats < 1 || args.seats > MAX_SEATS) throw new ConvexError(`seats must be 1–${MAX_SEATS}`);
     if (args.hopMs !== undefined && !Number.isFinite(args.hopMs)) throw new ConvexError('hopMs must be a number');
+    if (args.hopMs !== undefined && env.ANONYMOUS_WORLDS !== 'allow') throw new ConvexError('Fast clocks are only for testing');
     const hopMs = Math.min(2000, Math.max(50, args.hopMs ?? DEFAULT_HOP_MS));
     // Creating a world costs server time for as long as it is played, so it needs a Discord sign-in, which
     // makes each player's limit hold; deployments where that can't work may allow it anonymously.
@@ -51,6 +61,7 @@ export const create = mutation({
       hopMs,
       lastActiveAt: startedAt,
       createdBy: userId ?? undefined,
+      listed: args.listed || undefined,
     });
     // The only snapshot until someone acts: with no commands, it and a fast-forward give the world exactly.
     await ctx.db.insert('snapshots', { worldId, tick: 0, hash: stateHash(world), data: JSON.stringify(toSnapshot(world)) });
@@ -58,36 +69,68 @@ export const create = mutation({
   },
 });
 
-/** Whether this deployment lets people create worlds without signing in (ANONYMOUS_WORLDS). */
+/** Whether this is a test deployment, where worlds need no sign-in and may run fast (ANONYMOUS_WORLDS). */
 export const anonymousCreate = query({
   args: {},
   handler: async () => env.ANONYMOUS_WORLDS === 'allow',
 });
 
+/** What the lobby shows of a world. */
+async function summary(ctx: QueryCtx, w: Doc<'worlds'>) {
+  const players = await ctx.db
+    .query('players')
+    .withIndex('by_world', (q) => q.eq('worldId', w._id))
+    .take(MAX_SEATS);
+  // A snapshot predicts completion, so a quiet world shows as complete without being simulated.
+  const completeTick = w.completedAt ?? w.completesAt;
+  return {
+    _id: w._id,
+    name: w.name,
+    seats: w.seats.length,
+    players: players.map((p) => p.name),
+    startedAt: w.startedAt,
+    // When it is (or will be) complete, in server time. Clients compare it with the clock themselves:
+    // a subscribed query doesn't run again just because time passes.
+    completeAt: completeTick === undefined ? null : w.startedAt + completeTick * w.hopMs,
+  };
+}
+
+/** The newest worlds whose creators chose to list them. A world's id is all it takes to join, so no others. */
 export const list = query({
   args: {},
   handler: async (ctx) => {
-    const worlds = await ctx.db.query('worlds').order('desc').take(20);
-    return Promise.all(
-      worlds.map(async (w) => {
-        const players = await ctx.db
-          .query('players')
-          .withIndex('by_world', (q) => q.eq('worldId', w._id))
-          .take(MAX_SEATS);
-        // A snapshot predicts completion, so a quiet world shows as complete without being simulated.
-        const completeTick = w.completedAt ?? w.completesAt;
-        return {
-          _id: w._id,
-          name: w.name,
-          seats: w.seats.length,
-          players: players.map((p) => p.name),
-          startedAt: w.startedAt,
-          // When it is (or will be) complete, in server time. Clients compare it with the clock themselves:
-          // a subscribed query doesn't run again just because time passes.
-          completeAt: completeTick === undefined ? null : w.startedAt + completeTick * w.hopMs,
-        };
-      }),
-    );
+    const worlds = await ctx.db
+      .query('worlds')
+      .withIndex('by_listed', (q) => q.eq('listed', true))
+      .order('desc')
+      .take(LIST_LENGTH);
+    return Promise.all(worlds.map((w) => summary(ctx, w)));
+  },
+});
+
+/** The caller's own worlds, newest first: those this session has a seat in, and those they created signed in. */
+export const mine = query({
+  args: { sessionId: v.string() },
+  handler: async (ctx, { sessionId }) => {
+    // The index goes by world, not age, so read more than are shown; worlds last a week after their last
+    // visit, so few people have this many.
+    const seats = await ctx.db
+      .query('players')
+      .withIndex('by_session', (q) => q.eq('sessionId', sessionId))
+      .take(5 * LIST_LENGTH);
+    const found = await Promise.all(seats.map((p) => ctx.db.get('worlds', p.worldId)));
+    const userId = await getAuthUserId(ctx);
+    if (userId !== null)
+      found.push(
+        ...(await ctx.db
+          .query('worlds')
+          .withIndex('by_creator', (q) => q.eq('createdBy', userId))
+          .order('desc')
+          .take(LIST_LENGTH)),
+      );
+    const worlds = [...new Map(found.filter((w) => w !== null).map((w) => [w._id, w])).values()];
+    worlds.sort((a, b) => b._creationTime - a._creationTime);
+    return Promise.all(worlds.slice(0, LIST_LENGTH).map((w) => summary(ctx, w)));
   },
 });
 
@@ -111,10 +154,14 @@ export const get = query({
   },
 });
 
-/** Take a free seat, or return the seat this session already has. */
+/**
+ * Take a free seat, or return the seat this session already has. When every seat is taken, one whose player
+ * never built anything (UNUSED_SEAT_MS) goes to the newcomer, so that nobody can fill a world just by visiting.
+ */
 export const join = mutation({
   args: { worldId: v.id('worlds'), sessionId: v.string(), name: v.string() },
   handler: async (ctx, { worldId, sessionId, name }) => {
+    if (!sessionId || sessionId.length > MAX_SESSION_ID) throw new ConvexError('Bad session');
     const world = await ctx.db.get('worlds', worldId);
     if (!world) throw new ConvexError('No such world');
     const mine = await ctx.db
@@ -129,8 +176,15 @@ export const join = mutation({
       .query('players')
       .withIndex('by_world', (q) => q.eq('worldId', worldId))
       .take(MAX_SEATS);
-    const seat = world.seats.findIndex((_, i) => !taken.some((p) => p.seat === i));
-    if (seat < 0) throw new ConvexError('This world is full');
+    let seat = world.seats.findIndex((_, i) => !taken.some((p) => p.seat === i));
+    if (seat < 0) {
+      // Worlds with the old shared counter have players who built before rows recorded it: leave them be.
+      const recorded = world.nextSeq === undefined;
+      const unused = taken.find((p) => recorded && p.nextSeq === undefined && p._creationTime < now - UNUSED_SEAT_MS);
+      if (!unused) throw new ConvexError('This world is full');
+      await ctx.db.delete('players', unused._id);
+      seat = unused.seat;
+    }
     await ctx.db.insert('players', { worldId, seat, sessionId, name: name.trim().slice(0, 30) || `Groundhog ${seat + 1}` });
     return seat;
   },

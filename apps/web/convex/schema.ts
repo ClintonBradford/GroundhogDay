@@ -33,11 +33,14 @@ export default defineSchema({
     lastActiveAt: v.optional(v.number()),
     /** Who created it, when they were signed in. */
     createdBy: v.optional(v.id('users')),
+    /** Shown to everyone in the lobby. Otherwise only people given its link can find it. */
+    listed: v.optional(v.boolean()),
     /** Legacy: the old shared command counter and idle flag, left on worlds created before they went. */
     nextSeq: v.optional(v.number()),
     snapshotsIdle: v.optional(v.boolean()),
   })
     .index('by_creator', ['createdBy'])
+    .index('by_listed', ['listed'])
     .index('by_last_active', ['lastActiveAt']),
 
   /** A person sitting in one of a world's seats. Identified by a random session token kept in the browser. */
@@ -48,6 +51,9 @@ export default defineSchema({
     sessionId: v.string(),
     /** This player's next command sequence number (see SEQ_SPAN in game.ts). */
     nextSeq: v.optional(v.number()),
+    /** What was left of this player's command allowance at `tokensAt` (limits.ts); unset until they first use it. */
+    tokens: v.optional(v.number()),
+    tokensAt: v.optional(v.number()),
   })
     .index('by_world', ['worldId', 'seat'])
     .index('by_session', ['sessionId', 'worldId']),
