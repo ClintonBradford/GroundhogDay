@@ -22,16 +22,23 @@ const SECURITY_HEADERS = {
   'referrer-policy': 'same-origin',
 };
 
+/** `response` with the security headers added. */
+function secured(response) {
+  try {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
+    return response;
+  } catch {
+    // The headers of Response.redirect(), which Start answers `//` addresses with, can't be changed: copy it.
+    return secured(new Response(response.body, response));
+  }
+}
+
 serve({
   port: Number(process.env.PORT ?? 8000),
   hostname: process.env.HOST ?? '0.0.0.0',
   gracefulShutdown: true,
   middleware: [
-    async (_request, next) => {
-      const response = await next();
-      for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
-      return response;
-    },
+    async (_request, next) => secured(await next()),
     (request, next) =>
       new URL(request.url).pathname === '/healthz' ? new Response('ok') : next(),
     // Vite fingerprints everything under /assets: cache it for a year.
