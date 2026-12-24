@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkContent, starterContent } from '@groundhog/content';
-import { advance, fromSnapshot, SIM_RULES, stateHash } from '@groundhog/sim';
+import { advance, fromSnapshot, SIM_RULES, SNAPSHOT_VERSION, stateHash, unpackSnapshot } from '@groundhog/sim';
 import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { CONTENT, contentOf, cycleHops as cycleHopsOf, DEFAULT_HOP_MS, NEW_WORLD_CONTENT, snapshotRunAt, SNAPSHOT_MARGIN_MS, snapshotTarget, tickAt } from '../../convex/game';
@@ -79,6 +79,30 @@ describe('snapshots', () => {
     expect((await world(t, worldId)).snapshotDue).toBeUndefined();
     await pass(t, 3 * CYCLE_MS);
     expect(await snapshots(t, worldId)).toHaveLength(2);
+  });
+
+  it('are packed, except for pages too old to read that', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    const packed = (await t.query(api.snapshots.latest, { worldId, packed: true }))!;
+    const plain = (await t.query(api.snapshots.latest, { worldId }))!;
+    expect(JSON.parse(plain.data)).toMatchObject({ version: SNAPSHOT_VERSION, tick: 0 });
+    expect(stateHash(fromSnapshot(content, JSON.parse(plain.data)))).toBe(plain.hash);
+    expect(JSON.stringify(unpackSnapshot(content, packed.data))).toBe(plain.data);
+    expect(packed.data.length).toBeLessThan(plain.data.length / 5);
+  });
+
+  it('carry on from a plain one stored before they were packed', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    const { data: plain } = (await t.query(api.snapshots.latest, { worldId }))!;
+    await t.run(async (ctx) => ctx.db.patch('snapshotData', (await ctx.db.query('snapshotData').first())!._id, { data: plain }));
+    for (const packed of [true, undefined]) expect((await t.query(api.snapshots.latest, { worldId, packed }))!.data).toBe(plain);
+    await submit(t, worldId);
+    await pass(t, CYCLE_MS + SNAPSHOT_MARGIN_MS + 1000);
+    const replayed = fromSnapshot(content, JSON.parse(plain));
+    advance(replayed, await t.query(api.commands.after, { worldId, after: { tick: 0, seq: -1 } }), cycleHops);
+    expect((await snapshots(t, worldId)).at(-1)).toMatchObject({ tick: cycleHops, hash: stateHash(replayed) });
   });
 
   it('keep the latest three, and the commands those need', async () => {

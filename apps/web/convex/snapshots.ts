@@ -1,5 +1,17 @@
 import { v } from 'convex/values';
-import { fastForward, fromSnapshot, replay, SIM_RULES, stateHash, toSnapshot, type Command, type Scheduled } from '@groundhog/sim';
+import {
+  fastForward,
+  fromSnapshot,
+  packSnapshot,
+  replay,
+  SIM_RULES,
+  stateHash,
+  toSnapshot,
+  unpackSnapshot,
+  type Command,
+  type Scheduled,
+  type World,
+} from '@groundhog/sim';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from './_generated/server';
@@ -38,6 +50,11 @@ async function newestWithData(ctx: QueryCtx, worldId: Id<'worlds'>) {
   return { tick: s.tick, hash: s.hash, data };
 }
 
+/** A world's state as `insertSnapshot` takes it. */
+export function pack(w: World) {
+  return { tick: w.tick, hash: stateHash(w), data: packSnapshot(w.content.src, toSnapshot(w)) };
+}
+
 export async function insertSnapshot(ctx: MutationCtx, worldId: Id<'worlds'>, { tick, hash, data }: { tick: number; hash: number; data: string }) {
   const dataId = await ctx.db.insert('snapshotData', { data });
   await ctx.db.insert('snapshots', { worldId, tick, hash, dataId });
@@ -50,8 +67,17 @@ export async function deleteSnapshot(ctx: MutationCtx, s: Doc<'snapshots'>) {
 
 /** The newest snapshot in full, to load a world from. Too big to subscribe to: follow `latestHash` instead. */
 export const latest = query({
-  args: { worldId: v.id('worlds') },
-  handler: async (ctx, { worldId }) => await newestWithData(ctx, worldId),
+  args: {
+    worldId: v.id('worlds'),
+    /** Whether the caller can read packed snapshots. Pages from before they existed don't say, and get plain ones. */
+    packed: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { worldId, packed }) => {
+    const s = await newestWithData(ctx, worldId);
+    if (!s || packed) return s;
+    const world = await ctx.db.get('worlds', worldId);
+    return world && { ...s, data: JSON.stringify(unpackSnapshot(contentOf(world), s.data)) };
+  },
 });
 
 /**
@@ -104,7 +130,7 @@ export const advance = internalAction({
     }
 
     const content = contentOf(world);
-    const w = fromSnapshot(content, JSON.parse(snapshot.data));
+    const w = fromSnapshot(content, unpackSnapshot(content, snapshot.data));
     const recheckFrom = Math.max(snapshot.tick, target - Math.ceil(RECHECK_MS / world.hopMs));
     let recent = 0;
     let after = { tick: snapshot.tick, seq: -1 };
@@ -136,9 +162,7 @@ export const advance = internalAction({
       worldId,
       due,
       snapshot: {
-        tick: w.tick,
-        hash: stateHash(w),
-        data: JSON.stringify(toSnapshot(w)),
+        ...pack(w),
         completedAt: w.completedAt,
         completesAt,
         predictedBy: SIM_RULES,

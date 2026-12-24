@@ -7,6 +7,7 @@ import {
   hashString,
   SIM_RULES,
   toSnapshot,
+  unpackSnapshot,
   type Command,
   type Scheduled,
   type Snapshot,
@@ -91,7 +92,7 @@ export class NetGame implements GameSource {
     this.content = contentOf(init.world);
     this.player = init.seat;
     this.hopMs = init.world.hopMs;
-    this.world = fromSnapshot(this.content, JSON.parse(init.snapshot.data));
+    this.world = this.load(init.snapshot.data);
     this.saveCheckpoint();
     this.commands = new CommandFeed({
       pageSize: { catchUp: COMMAND_PAGE, live: LIVE_COMMAND_PAGE },
@@ -266,7 +267,7 @@ export class NetGame implements GameSource {
   /** Start again from the server's latest snapshot. If it can't be had, carry on from local state. */
   private async resync() {
     try {
-      const snap = await this.init.client.query(api.snapshots.latest, { worldId: this.init.worldId });
+      const snap = await this.init.client.query(api.snapshots.latest, { worldId: this.init.worldId, packed: true });
       if (snap) this.restart(snap);
       else this.notice = 'this world is gone';
     } catch (e) {
@@ -276,9 +277,13 @@ export class NetGame implements GameSource {
     }
   }
 
+  private load(data: string) {
+    return fromSnapshot(this.content, unpackSnapshot(this.content, data));
+  }
+
   private restart(snap: { tick: number; data: string }) {
     const resumeAt = Math.max(this.world.tick, snap.tick);
-    this.world = fromSnapshot(this.content, JSON.parse(snap.data));
+    this.world = this.load(snap.data);
     this.checkpoints = [];
     this.saveCheckpoint();
     this.resyncs++;

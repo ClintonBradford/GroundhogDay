@@ -34,6 +34,12 @@ describe('checkContent', () => {
     }
   });
 
+  it('refuses a building and a resource with the same id', () => {
+    const c = clone();
+    c.nodes[0]!.id = 'home';
+    expect(() => checkContent(c)).toThrow(/duplicate building or node id "home"/);
+  });
+
   it('requires gem goods to be worth more than gem-free goods of the same depth', () => {
     const c = clone();
     c.recipes.find((r) => r.id === 'mulch')!.multiplierPct = 900;
