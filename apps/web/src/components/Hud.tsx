@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_GEM } from '@groundhog/content';
-import { altarFilled, altarMelted, builtAt, builtBy, NONE, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
+import { altarFilled, altarMelted, builtAt, builtBy, cycleLength, dayOf, NONE, phaseOf, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
 import { goodColour } from '#/game/palette.ts';
@@ -36,9 +36,8 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
   const w = game.world;
   const rules = w.content.src.rules;
   const p = w.players[game.player]!;
-  const cycle = rules.hopsPerDay + rules.nightHops;
-  const phase = w.tick % cycle;
-  const day = Math.floor(w.tick / cycle) + 1;
+  const phase = phaseOf(w);
+  const day = dayOf(w) + 1;
   const daylight = Math.min(1, phase / rules.hopsPerDay);
   const isNight = phase >= rules.hopsPerDay;
   const recent = w.events.filter((e) => e.tick > w.tick - 8).slice(-3);
@@ -146,7 +145,7 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
         <div className="banner panel">
           <strong>🎉 Every altar was finished in one day!</strong>
           <div>
-            This world is complete after {Math.floor(w.completedAt / cycle) + 1} days. You can still look around, but nothing more can be built.
+            This world is complete after {Math.floor(w.completedAt / cycleLength(w)) + 1} days. You can still look around, but nothing more can be built.
           </div>
         </div>
       )}
@@ -277,7 +276,7 @@ function AltarWants({ w, e }: { w: World; e: Entity }) {
   const def = w.content.buildings.get(e.def)!;
   const rules = w.content.src.rules;
   const finishedAt = projectDay(w).finished[e.id];
-  const phase = w.tick % (rules.hopsPerDay + rules.nightHops);
+  const phase = phaseOf(w);
   const reward = [
     def.reward.salePct > 0 && `+${def.reward.salePct}% on every sale`,
     def.reward.restock > 0 && `+${def.reward.restock} goods on every resource`,
