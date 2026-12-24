@@ -6,7 +6,6 @@ import {
   footprint,
   NONE,
   tileIndex,
-  torusDelta,
   wrapX,
   wrapY,
   type Command,
@@ -14,20 +13,14 @@ import {
   type Entity,
   type World,
 } from '@groundhog/sim';
-import { centre, TH, toTile, TW, vertex } from './iso.ts';
+import { centre, diamond, toTile, vertex } from './iso.ts';
+import { Ground } from './ground.ts';
+import { Groundhogs } from './groundhogs.ts';
 import type { DemolishHistory } from './history.ts';
 import type { GameSource } from './source.ts';
 import { colours, goodColour, INK, nodeColours } from './palette.ts';
+import { TiledLayer, type View } from './tiled-layer.ts';
 import type { Tool } from './tools.ts';
-
-interface WalkerAnim {
-  fx: number;
-  fy: number;
-  tx: number;
-  ty: number;
-  start: number;
-  dur: number;
-}
 
 export interface RendererCallbacks {
   onSelect: (entityId: number | null) => void;
@@ -35,30 +28,9 @@ export interface RendererCallbacks {
   onHover?: (hover: { id: number; x: number; y: number } | null) => void;
 }
 
-/**
- * One drawing layer of a toroidal world. Everything is drawn once, in world coordinates from 0 to the map
- * size (footprints may run past the far edge), into `g`; the layer shows that drawing as a grid of copies
- * shifted by whole map periods, enough to cover the view. Copies share one GraphicsContext, so a copy
- * costs nothing to redraw, and anything straddling an edge appears whole on both sides.
- */
-class TiledLayer {
-  readonly g = new Graphics();
-  readonly view = new Container();
-  private copies: Graphics[] = [];
-
-  /** Show copies for map periods i0..i1 (along x) and j0..j1 (along y) of a width × height map. */
-  layout(width: number, height: number, i0: number, i1: number, j0: number, j1: number) {
-    const n = (i1 - i0 + 1) * (j1 - j0 + 1);
-    while (this.copies.length < n) this.copies.push(this.view.addChild(new Graphics({ context: this.g.context })));
-    while (this.copies.length > n) this.copies.pop()!.destroy();
-    let k = 0;
-    for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++) {
-        const o = vertex(i * width, j * height);
-        this.copies[k++]!.position.set(o.x, o.y);
-      }
-  }
-}
+/** How far the camera zooms out and in. */
+const MIN_ZOOM = 0.35;
+const MAX_ZOOM = 2.5;
 
 /** Draws the world with Pixi and turns pointer input into commands for the current tool. */
 export class Renderer {
@@ -69,20 +41,17 @@ export class Renderer {
   selected: number | null = null;
 
   private camera = new Container();
-  private groundLayer = new TiledLayer();
   private entitiesLayer = new TiledLayer();
-  private walkersLayer = new TiledLayer();
   private ghostsLayer = new TiledLayer();
-  private ground = this.groundLayer.g;
+  private ground: Ground;
+  private groundhogs: Groundhogs;
   private entities = this.entitiesLayer.g;
-  private walkers = this.walkersLayer.g;
   private ghosts = this.ghostsLayer.g;
   private night = new Graphics();
   private hover: { x: number; y: number } | null = null;
   private drawnWorld: World | null = null;
   private drawnLayout = -1;
   private drawnVersion = -1;
-  private anims = new Map<number, WalkerAnim>();
   private pan: { x: number; y: number } | null = null;
   private painting = false;
   /**
@@ -97,7 +66,10 @@ export class Renderer {
     private app: Application,
     private game: GameSource,
     private cb: RendererCallbacks,
-  ) {}
+  ) {
+    this.ground = new Ground(game.world);
+    this.groundhogs = new Groundhogs(app.renderer, MAX_ZOOM);
+  }
 
   static async create(el: HTMLElement, game: GameSource, cb: RendererCallbacks) {
     const app = new Application();
@@ -110,7 +82,9 @@ export class Renderer {
 
   private setup() {
     const { app, camera } = this;
-    camera.addChild(this.groundLayer.view, this.entitiesLayer.view, this.ghostsLayer.view, this.walkersLayer.view);
+    camera.addChild(this.ground.view, this.entitiesLayer.view, this.ghostsLayer.view, this.groundhogs.view);
+    // Pointer input goes by tile, so Pixi needn't look for what was hit.
+    camera.eventMode = 'none';
     app.stage.addChild(camera, this.night);
     // Start centred on the player's own burrow.
     const w = this.game.world;
@@ -196,7 +170,7 @@ export class Renderer {
 
   private wheel(e: WheelEvent) {
     e.preventDefault();
-    const scale = Math.min(2.5, Math.max(0.35, this.camera.scale.x * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    const scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, this.camera.scale.x * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
     const rect = this.app.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -300,7 +274,7 @@ export class Renderer {
     const w = this.game.world;
     // A networked game can swap in a new world object (rollback or resync), so check identity too.
     if (this.drawnWorld !== w || this.drawnLayout !== w.layoutVersion) {
-      this.drawGround(w);
+      this.ground.draw(w);
       this.drawnLayout = w.layoutVersion;
       this.drawnVersion = -1;
       this.drawnWorld = w;
@@ -309,17 +283,20 @@ export class Renderer {
       this.drawEntities(w);
       this.drawnVersion = this.game.getVersion();
     }
-    this.drawWalkers(w, now);
     this.drawGhosts(w);
     this.drawNight(w);
-    this.wrapView(w);
+    const view = this.wrapView(w);
+    this.ground.layout(view);
+    this.entitiesLayer.layout(view.copies);
+    this.ghostsLayer.layout(view.copies);
+    this.groundhogs.draw(this.game, now, view);
   }
 
   /**
-   * Keep the camera over the base copy of the map (shifting it by whole periods, which looks the same),
-   * then lay out enough copies of every layer to fill the screen.
+   * Keep the camera over the base copy of the map (shifting it by whole periods, which looks the same), and
+   * work out which copies of the map it takes to fill the screen.
    */
-  private wrapView(w: World) {
+  private wrapView(w: World): View {
     const { camera, app } = this;
     const s = camera.scale.x;
     const local = (sx: number, sy: number) => toTile((sx - camera.x) / s, (sy - camera.y) / s);
@@ -338,32 +315,9 @@ export class Renderer {
     const i1 = Math.floor((Math.max(...xs) + 6) / w.width);
     const j0 = Math.floor((Math.min(...ys) - 6) / w.height);
     const j1 = Math.floor((Math.max(...ys) + 6) / w.height);
-    for (const layer of [this.groundLayer, this.entitiesLayer, this.ghostsLayer, this.walkersLayer]) layer.layout(w.width, w.height, i0, i1, j0, j1);
-  }
-
-  private diamond(g: Graphics, x: number, y: number, inset = 0) {
-    const c = centre(x, y);
-    const hw = TW / 2 - inset * 2;
-    const hh = TH / 2 - inset;
-    return g.poly([c.x, c.y - hh, c.x + hw, c.y, c.x, c.y + hh, c.x - hw, c.y]);
-  }
-
-  private drawGround(w: World) {
-    const g = this.ground.clear();
-    for (let y = 0; y < w.height; y++)
-      for (let x = 0; x < w.width; x++) {
-        const i = tileIndex(w, x, y);
-        const owned = w.owner[i] !== NONE;
-        this.diamond(g, x, y)
-          .fill(owned ? ((x + y) % 2 ? colours.grass : colours.grassAlt) : colours.snow)
-          .stroke({ width: 1, color: owned ? colours.grassEdge : colours.snowEdge, alpha: 0.5 });
-        const p = w.path[i]!;
-        if (p) {
-          const def = w.content.paths[p - 1]!;
-          this.diamond(g, x, y, 4).fill(def.id === 'dirt' ? colours.dirt : colours.flagstone);
-          if (def.id === 'flagstone') this.diamond(g, x, y, 10).stroke({ width: 1, color: 0x7b776f, alpha: 0.6 });
-        }
-      }
+    const copies = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) copies.push(vertex(i * w.width, j * w.height));
+    return { copies, left: -camera.x / s, right: (app.screen.width - camera.x) / s, top: -camera.y / s, bottom: (app.screen.height - camera.y) / s };
   }
 
   /** An extruded box over a footprint; returns the top-face offset. */
@@ -513,47 +467,6 @@ export class Renderer {
     else if (e.stock > 0) g.circle(c.x + 14, c.y - 16, 5).fill(0xffffff).stroke({ width: 1, color: 0x555555 });
   }
 
-  private drawWalkers(w: World, now: number) {
-    const g = this.walkers.clear();
-    const hopMs = this.game.hopMs / Math.max(this.game.speed, 0.0001);
-    const seen = new Set<number>();
-    const list = [...w.walkers].sort((a, b) => a.x + a.y - (b.x + b.y));
-    for (const k of list) {
-      seen.add(k.id);
-      let a = this.anims.get(k.id);
-      if (!a) {
-        a = { fx: k.x, fy: k.y, tx: k.x, ty: k.y, start: now, dur: 1 };
-        this.anims.set(k.id, a);
-      } else if (wrapX(w, a.tx) !== k.x || wrapY(w, a.ty) !== k.y) {
-        // Animate the short way round, so a hop across an edge stays one tile long.
-        a.fx = wrapX(w, a.tx);
-        a.fy = wrapY(w, a.ty);
-        a.tx = a.fx + torusDelta(w.width, a.fx, k.x);
-        a.ty = a.fy + torusDelta(w.height, a.fy, k.y);
-        a.start = this.game.lastHopAt;
-        a.dur = (k.cd + 1) * hopMs;
-      }
-      const t = this.game.speed === 0 ? 1 : Math.min(1, (now - a.start) / a.dur);
-      const fx = a.fx + (a.tx - a.fx) * t;
-      const fy = a.fy + (a.ty - a.fy) * t;
-      const c = centre(fx, fy);
-      const lift = Math.sin(Math.PI * t) * 10;
-      g.ellipse(c.x, c.y + 2, 10, 4).fill({ color: 0x000000, alpha: 0.2 });
-      const by = c.y - 10 - lift;
-      const hogInk = { width: 1.5, color: INK };
-      g.circle(c.x - 5, by - 18, 2.5).fill(colours.hog).stroke(hogInk);
-      g.circle(c.x + 5, by - 18, 2.5).fill(colours.hog).stroke(hogInk);
-      g.ellipse(c.x, by, 9, 11).fill(colours.hog).stroke(hogInk);
-      g.ellipse(c.x, by + 3, 5, 6).fill(colours.hogBelly);
-      g.circle(c.x, by - 12, 7).fill(colours.hog).stroke(hogInk);
-      g.circle(c.x - 2.5, by - 13, 1.2).fill(0x000000);
-      g.circle(c.x + 2.5, by - 13, 1.2).fill(0x000000);
-      g.ellipse(c.x, by - 9, 2.5, 1.8).fill(0xffffff);
-      if (k.carry !== NONE) g.circle(c.x, by - 27, 6).fill(goodColour(w.content.goodIds[k.carry]!)).stroke({ width: 1.5, color: INK });
-    }
-    for (const id of this.anims.keys()) if (!seen.has(id)) this.anims.delete(id);
-  }
-
   private drawGhosts(w: World) {
     const g = this.ghosts.clear();
     for (const cmd of this.game.pending) this.ghostFor(g, w, cmd, 0.45);
@@ -568,7 +481,7 @@ export class Renderer {
     const tool = this.tool;
     if (tool.kind === 'path') this.ghostFor(g, w, { type: 'path', player, x: h.x, y: h.y, path: tool.path }, 0.6);
     else if (tool.kind === 'build') this.ghostFor(g, w, { type: 'build', player, building: tool.building, x: h.x, y: h.y, rot: this.rot }, 0.6);
-    else this.diamond(g, h.x, h.y).stroke({ width: 2, color: tool.kind === 'demolish' ? colours.ghostBad : 0xffffff, alpha: 0.9 });
+    else diamond(g, h.x, h.y).stroke({ width: 2, color: tool.kind === 'demolish' ? colours.ghostBad : 0xffffff, alpha: 0.9 });
   }
 
   /** Preview of a command: its footprint, red where it cannot go. */
@@ -586,7 +499,7 @@ export class Renderer {
     }
     if (cmd.type === 'path') {
       const fill = cmd.path === 'dirt' ? colours.dirt : cmd.path === 'flagstone' ? colours.flagstone : colours.ghostBad;
-      this.diamond(g, cmd.x, cmd.y, 4).fill({ color: ok(cmd.x, cmd.y, false) ? fill : colours.ghostBad, alpha });
+      diamond(g, cmd.x, cmd.y, 4).fill({ color: ok(cmd.x, cmd.y, false) ? fill : colours.ghostBad, alpha });
     } else if (cmd.type === 'build') {
       const def = w.content.buildings.get(cmd.building);
       if (!def) return;
@@ -596,7 +509,7 @@ export class Renderer {
           const role = fp.cells[ty * fp.w + tx];
           const good = ok(cmd.x + tx, cmd.y + ty, true);
           const colour = !good ? colours.ghostBad : role === 'out' ? 0x6d4c41 : role === 'in' ? 0xe0c48c : role === 'spawn' ? colours.home : colours.ghostOk;
-          this.diamond(g, cmd.x + tx, cmd.y + ty, 2).fill({ color: colour, alpha });
+          diamond(g, cmd.x + tx, cmd.y + ty, 2).fill({ color: colour, alpha });
         }
       if (def.kind === 'home') {
         const d = [[0, -1], [1, 0], [0, 1], [-1, 0]][cmd.rot]!;
