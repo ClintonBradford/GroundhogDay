@@ -167,11 +167,14 @@ export const save = internalMutation({
 
     // Commands still to be covered (submitted while this ran) keep snapshots coming; otherwise stop.
     const covered = snapshot?.tick ?? (await latestTick(ctx, worldId));
-    const uncovered = () => ctx.db.query('commands').withIndex('by_world_tick', (q) => q.eq('worldId', worldId).gte('tick', covered));
-    const newest = await uncovered().order('desc').first();
-    const snapshotDue = newest ? await scheduleSnapshot(ctx, world, newest.tick) : undefined;
+    // Look only at the first of them. Reading as far as the newest would conflict with every command sent
+    // meanwhile, and while someone is building that is enough to fail this mutation on every retry.
+    const next = await ctx.db
+      .query('commands')
+      .withIndex('by_world_tick', (q) => q.eq('worldId', worldId).gte('tick', covered))
+      .first();
+    const snapshotDue = next ? await scheduleSnapshot(ctx, world, next.tick) : undefined;
     // The prediction assumed no more commands, so it only stands if none takes effect in time to change it.
-    const next = await uncovered().first();
     const completesAt = snapshot?.completesAt ?? undefined;
     const stands = completesAt !== undefined && (!next || next.tick > completesAt);
     await ctx.db.patch('worlds', worldId, {
