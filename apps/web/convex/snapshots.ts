@@ -8,14 +8,13 @@ import {
   stateHash,
   toSnapshot,
   unpackSnapshot,
-  type Command,
   type Scheduled,
   type World,
 } from '@groundhog/sim';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from './_generated/server';
-import { commandsAfter, cursor } from './commands';
+import { commandsAfter, cursor, scheduled } from './commands';
 import { contentOf, cycleHops, snapshotTarget } from './game';
 import { scheduleSnapshot } from './schedule';
 
@@ -105,8 +104,7 @@ export const loadForAdvance = internalQuery({
 export const commandPage = internalQuery({
   args: { worldId: v.id('worlds'), after: cursor, beforeTick: v.number() },
   handler: async (ctx, { worldId, after, beforeTick }) => {
-    const rows = await commandsAfter(ctx, worldId, after, LOAD_PAGE, beforeTick);
-    return rows.map((c) => ({ tick: c.tick, seq: c.seq, cmd: c.cmd as Command }));
+    return (await commandsAfter(ctx, worldId, after, LOAD_PAGE, beforeTick)).map(scheduled);
   },
 });
 

@@ -5,6 +5,7 @@ import {
   builtAt,
   footprint,
   NONE,
+  phaseOf,
   tileIndex,
   torusDelta,
   wrapX,
@@ -608,7 +609,7 @@ export class Renderer {
 
   private drawNight(w: World) {
     const rules = w.content.src.rules;
-    const phase = w.tick % (rules.hopsPerDay + rules.nightHops);
+    const phase = phaseOf(w);
     const dusk = rules.hopsPerDay - 12;
     let alpha = 0;
     if (phase >= rules.hopsPerDay) alpha = 0.45;
