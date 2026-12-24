@@ -91,7 +91,8 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
     - The world is a torus (RULES §4). The renderer draws each layer once and shows it as copies shifted by whole map periods, so the plane repeats seamlessly.
     - `NetGame` (`/w/$worldId`) replays the log on the server clock, with checkpoints, rollback for late commands, and resync when a snapshot hash differs.
 - Tests:
-  - 29 simulation tests (including wrap-around movement, crafting and placement) and 4 content tests.
+  - `packages/sim` and `packages/content`: unit tests, including wrap-around movement, crafting, placement and determinism.
+  - `apps/web/test/convex`: the Convex functions, run by `convex-test` with the real Convex Auth component.
   - `pnpm smoke`: practice in Edge.
   - `pnpm smoke:mp`: two browsers share a world, agree on state hashes, and match the server's snapshot after a reload.
 - Next:

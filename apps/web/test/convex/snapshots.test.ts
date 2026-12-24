@@ -1,0 +1,142 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { advance, fromSnapshot, stateHash } from '@groundhog/sim';
+import { api, internal } from '../../convex/_generated/api';
+import type { Id } from '../../convex/_generated/dataModel';
+import { content, cycleHops, DEFAULT_HOP_MS, snapshotRunAt, SNAPSHOT_MARGIN_MS, snapshotTarget, tickAt } from '../../convex/game';
+import { backend, newWorld, restore, type Backend } from './setup.ts';
+
+afterEach(restore);
+
+const CYCLE_MS = cycleHops * DEFAULT_HOP_MS;
+const path = (x = 11, y = 11) => ({ type: 'path' as const, x, y, path: 'dirt' });
+
+async function seated(t: Backend) {
+  const worldId = await newWorld(t, { seats: 1 });
+  await t.mutation(api.worlds.join, { worldId, sessionId: 'ann', name: 'Ann' });
+  return worldId;
+}
+const submit = (t: Backend, worldId: Id<'worlds'>, x = 11, y = 11) => t.mutation(api.commands.submit, { worldId, sessionId: 'ann', cmd: path(x, y) });
+const world = (t: Backend, worldId: Id<'worlds'>) => t.run(async (ctx) => (await ctx.db.get('worlds', worldId))!);
+const snapshots = (t: Backend, worldId: Id<'worlds'>) =>
+  t.run(async (ctx) => await ctx.db.query('snapshots').withIndex('by_world_tick', (q) => q.eq('worldId', worldId)).collect());
+const commands = (t: Backend, worldId: Id<'worlds'>) =>
+  t.run(async (ctx) => await ctx.db.query('commands').withIndex('by_world_tick', (q) => q.eq('worldId', worldId)).collect());
+
+/** Let time pass and any job that falls due run to its end. */
+async function pass(t: Backend, ms: number) {
+  vi.advanceTimersByTime(ms);
+  await t.finishInProgressScheduledFunctions();
+}
+
+describe('snapshot timing', () => {
+  it('runs once the boundary after the command has settled', () => {
+    const w = { startedAt: 1000, hopMs: DEFAULT_HOP_MS };
+    for (const tick of [0, 1, cycleHops - 1, cycleHops, cycleHops * 7 + 3]) {
+      const at = snapshotRunAt(w, tick);
+      expect(snapshotTarget(w, at)).toBe((Math.floor(tick / cycleHops) + 1) * cycleHops);
+      expect(tickAt(w, at - SNAPSHOT_MARGIN_MS)).toBeGreaterThanOrEqual(snapshotTarget(w, at));
+    }
+  });
+});
+
+describe('snapshots', () => {
+  it('are not taken for a world nobody plays', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    await pass(t, 5 * CYCLE_MS);
+    expect((await world(t, worldId)).snapshotDue).toBeUndefined();
+    expect((await snapshots(t, worldId)).map((s) => s.tick)).toEqual([0]);
+  });
+
+  it('match a replay of the log, then stop when the commands do', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    await submit(t, worldId, 11, 11);
+    vi.advanceTimersByTime(2000);
+    await submit(t, worldId, 12, 11);
+    // One pending job, however many commands arrive before it runs.
+    expect(await t.run(async (ctx) => await ctx.db.system.query('_scheduled_functions').collect())).toHaveLength(1);
+
+    await pass(t, CYCLE_MS + SNAPSHOT_MARGIN_MS + 1000);
+    const [first, taken] = await snapshots(t, worldId);
+    expect(taken!.tick).toBe(cycleHops);
+    const replayed = fromSnapshot(content, JSON.parse(first!.data));
+    advance(replayed, await t.query(api.commands.after, { worldId, after: { tick: 0, seq: -1 } }), cycleHops);
+    expect(replayed.path.filter((p) => p > 0)).toHaveLength(2);
+    expect(taken!.hash).toBe(stateHash(replayed));
+    expect((await t.query(api.snapshots.latest, { worldId }))!.tick).toBe(cycleHops);
+
+    expect((await world(t, worldId)).snapshotDue).toBeUndefined();
+    await pass(t, 3 * CYCLE_MS);
+    expect(await snapshots(t, worldId)).toHaveLength(2);
+  });
+
+  it('keep the latest three, and the commands those need', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    for (let day = 0; day < 6; day++) {
+      await submit(t, worldId, 5 + day, 11);
+      await pass(t, CYCLE_MS + SNAPSHOT_MARGIN_MS + 1000);
+      await pass(t, 0);
+    }
+    const kept = (await snapshots(t, worldId)).map((s) => s.tick);
+    expect(kept).toHaveLength(3);
+    const log = await commands(t, worldId);
+    expect(log.length).toBeGreaterThan(0);
+    expect(Math.min(...log.map((c) => c.tick))).toBeGreaterThanOrEqual(kept[0]!);
+  });
+
+  it('are refused, and tried again, when a command turns up that the replay did not see', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    await submit(t, worldId);
+    const { snapshotDue: due } = await world(t, worldId);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const [first] = await snapshots(t, worldId);
+    await t.mutation(internal.snapshots.save, {
+      worldId,
+      due: due!,
+      snapshot: { tick: cycleHops, hash: 1, data: first!.data, completedAt: null, completesAt: null, recheckFrom: 0, recent: 0 },
+    });
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+    expect(await snapshots(t, worldId)).toHaveLength(1);
+    const { snapshotDue: retry } = await world(t, worldId);
+    expect(Math.abs(retry! - (Date.now() + 5000))).toBeLessThan(100);
+  });
+
+  it('are ignored from a job that has been replaced', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    await submit(t, worldId);
+    const { snapshotDue: due } = await world(t, worldId);
+    const [first] = await snapshots(t, worldId);
+    const save = { tick: cycleHops, hash: 1, data: first!.data, completedAt: null, completesAt: null, recheckFrom: 0, recent: 1 };
+    await t.mutation(internal.snapshots.save, { worldId, due: due! - 1, snapshot: save });
+    expect(await snapshots(t, worldId)).toHaveLength(1);
+    expect((await world(t, worldId)).snapshotDue).toBe(due);
+  });
+
+  it('are scheduled afresh when the pending job is long overdue', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    const stale = Date.now() - 10 * 60_000;
+    await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { snapshotDue: stale }));
+    await submit(t, worldId);
+    expect((await world(t, worldId)).snapshotDue).toBeGreaterThan(Date.now());
+  });
+});
+
+describe('the completion prediction', () => {
+  it('is dropped by a command that could change it, and kept by one that comes too late', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    const predict = (completesAt: number) => t.run(async (ctx) => ctx.db.patch('worlds', worldId, { completesAt }));
+    await predict(1_000_000);
+    await submit(t, worldId);
+    expect((await world(t, worldId)).completesAt).toBeUndefined();
+    await predict(0);
+    await submit(t, worldId, 12, 11);
+    expect((await world(t, worldId)).completesAt).toBe(0);
+  });
+});
