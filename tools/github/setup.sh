@@ -3,18 +3,18 @@
 #
 #   - the "preview" label, which the cluster's pull-request generator watches;
 #   - environments live, dev and preview, which hold the Convex deploy keys and list
-#     deployments; live only admits release tags (v1.2.3 / 1.2.3);
+#     deployments; live only admits release tags (v1.2.3);
 #   - a tag ruleset: only repository admins may create, move or delete release tags, since
 #     a release tag deploys to production.
 #
-# It does not set secrets: do that by hand (docs/DEPLOY.md, step 4), so keys never pass
+# It does not set secrets: do that by hand (docs/DEPLOY.md, setup step 2), so keys never pass
 # through a script or a command line.
 #
 #   gh auth login            # as a repository admin
-#   tools/github/setup.sh [owner/repo]      # default bradford-home/groundhogday
+#   tools/github/setup.sh [owner/repo]      # default ClintonBradford/GroundhogDay
 set -euo pipefail
 
-repo=${1:-bradford-home/groundhogday}
+repo=${1:-ClintonBradford/GroundhogDay}
 api() { gh api -H 'X-GitHub-Api-Version: 2022-11-28' "$@"; }
 
 echo "Repository: $repo"
@@ -60,12 +60,17 @@ done
 
 ensure_env live custom
 existing=$(api "repos/$repo/environments/live/deployment-branch-policies" --jq '.branch_policies[] | "\(.type):\(.name)"')
-for pattern in 'v[0-9]*.[0-9]*.[0-9]*' '[0-9]*.[0-9]*.[0-9]*'; do
-  if ! grep -qxF "tag:$pattern" <<<"$existing"; then
-    api -X POST "repos/$repo/environments/live/deployment-branch-policies" \
-      -f name="$pattern" -f type=tag >/dev/null
-  fi
-done
+pattern='v[0-9]*.[0-9]*.[0-9]*'
+if ! grep -qxF "tag:$pattern" <<<"$existing"; then
+  api -X POST "repos/$repo/environments/live/deployment-branch-policies" \
+    -f name="$pattern" -f type=tag >/dev/null
+fi
+# An earlier version also admitted bare 1.2.3 tags, which the ruleset below doesn't protect.
+old=$(api "repos/$repo/environments/live/deployment-branch-policies" \
+  --jq '.branch_policies[] | select(.type == "tag" and .name == "[0-9]*.[0-9]*.[0-9]*") | .id')
+if [ -n "$old" ]; then
+  api -X DELETE "repos/$repo/environments/live/deployment-branch-policies/$old" >/dev/null
+fi
 echo "environment: live (release tags only)"
 
 # --- release tag ruleset -----------------------------------------------------------------
@@ -75,7 +80,7 @@ ruleset=$(cat <<'EOF'
   "name": "Release tags",
   "target": "tag",
   "enforcement": "active",
-  "conditions": {"ref_name": {"include": ["refs/tags/v[0-9]*", "refs/tags/[0-9]*"], "exclude": []}},
+  "conditions": {"ref_name": {"include": ["refs/tags/v[0-9]*"], "exclude": []}},
   "rules": [{"type": "creation"}, {"type": "update"}, {"type": "deletion"}],
   "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]
 }

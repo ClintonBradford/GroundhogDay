@@ -3,29 +3,34 @@ name: CI
 # Convex functions and the web image, following the CI contract of kubernetes-apps'
 # container-deploy chart:
 #
-#   event                     image tag        Convex deployment     GitHub environment   site
-#   push to main              :main            dev project           dev                  groundhog.dev.clintonbradford.com
-#   tag v1.2.3 / 1.2.3        :1.2.3           production            live                 groundhog.clintonbradford.com
-#   PR #n labelled preview    :pr-<n>-<sha8>   preview "pr-<n>"      preview              groundhog-<n>.pr.clintonbradford.com
+#   event                     image tag           Convex deployment     GitHub environment   site
+#   push to main              :main-<time>-<sha>  groundhog-day-dev     dev                  groundhog.dev.clintonbradford.com
+#   tag v1.2.3                :v1.2.3             groundhog-day         live                 groundhog.clintonbradford.com
+#   PR #n labelled preview    :pr-<n>-<sha>       preview "pr-<n>"      preview              groundhog-<n>.pr.clintonbradford.com
+#
+# <time> is <YYYYMMDD>-<HHmmss> in UTC and <sha> the full commit SHA, which Argo CD reports
+# deployments on. Pushes to main also move :main. Previews live in the groundhog-day-dev project.
 #
 # Each GitHub environment holds its own CONVEX_DEPLOY_KEY secret; live only admits release
-# tags (docs/DEPLOY.md). Argo CD Image Updater moves dev to each new :main and live to the
-# highest release tag; the pull-request generator deploys each labelled PR's
-# :pr-<n>-<head sha8>. The hostnames come from values.yaml (app.hostname): change both together.
+# tags (docs/DEPLOY.md). Argo CD Image Updater moves dev to the newest :main-* and live to
+# the highest release tag; the pull-request generator deploys each labelled PR's
+# :pr-<n>-<head sha>. The hostnames come from values.yaml (app.hostname): change both together.
 on:
   push:
     branches: ['**']
-    tags: ['v[0-9]+.[0-9]+.[0-9]+', '[0-9]+.[0-9]+.[0-9]+']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # Labels other than "preview" run nothing: give them their own group, so that adding one
+  # doesn't cancel the PR's tests or preview build.
+  group: ci-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'preview' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  IMAGE_NAME: groundhogday
+  IMAGE: ghcr.io/clintonbradford/groundhogday
   # One multi-arch image: arm64 for the cluster's Raspberry Pis, amd64 for Intel/AMD
   # machines. The bundles are built once, natively; only the runtime dependency install runs
   # per platform (under QEMU for arm64).
@@ -33,11 +38,15 @@ env:
   # Hostnames, per kubernetes-apps' container-deploy chart and values.yaml.
   SITE_HOST: groundhog
   SITE_DOMAIN: clintonbradford.com
+  # Which Convex deployment (or project, for previews) each environment's deploy key must be
+  # for: the part of the key before "|", which is not secret.
+  CONVEX_LIVE: prod:befitting-wolverine-64
+  CONVEX_DEV: prod:aromatic-platypus-939
+  CONVEX_PREVIEW: preview:clinton-bradford:groundhog-day-dev
 
 jobs:
   test:
-    # A labelled event only matters for building a preview; its commit was already tested.
-    if: github.event.action != 'labeled'
+    if: github.event.action != 'labeled' || github.event.label.name == 'preview'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,17 +58,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Check that the web app builds
+        run: pnpm --filter @groundhog/web build
+        env:
+          VITE_CONVEX_URL: https://placeholder.convex.cloud
 
   image:
     needs: test
-    # always() lets a labelled event (which skips test) through; failures still stop it.
     if: >-
-      always() && needs.test.result != 'failure' && needs.test.result != 'cancelled' && (
-        (github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')) ||
-        (github.event_name == 'pull_request' &&
-         github.event.pull_request.head.repo.full_name == github.repository &&
-         contains(github.event.pull_request.labels.*.name, 'preview') &&
-         (github.event.action != 'labeled' || github.event.label.name == 'preview')))
+      (github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.labels.*.name, 'preview'))
     runs-on: ubuntu-latest
     # The environment holds this event's Convex deploy key and records each build as a GitHub
     # deployment linking to its site. Argo CD rolls the image out a few minutes later.
@@ -81,13 +91,29 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            preview="pr-$PR"; site="https://$SITE_HOST-$PR.pr.$SITE_DOMAIN"
+            preview="pr-$PR"; site="https://$SITE_HOST-$PR.pr.$SITE_DOMAIN"; expected=$CONVEX_PREVIEW
           elif [ "$REF_TYPE" = tag ]; then
-            preview=; site="https://$SITE_HOST.$SITE_DOMAIN"
+            preview=; site="https://$SITE_HOST.$SITE_DOMAIN"; expected=$CONVEX_LIVE
           else
-            preview=; site="https://$SITE_HOST.dev.$SITE_DOMAIN"
+            preview=; site="https://$SITE_HOST.dev.$SITE_DOMAIN"; expected=$CONVEX_DEV
           fi
-          { echo "preview=$preview"; echo "site=$site"; } >> "$GITHUB_OUTPUT"
+          { echo "preview=$preview"; echo "site=$site"; echo "expected=$expected"; } >> "$GITHUB_OUTPUT"
+
+      # A key in the wrong environment would deploy to another environment's backend.
+      - name: Check the Convex deploy key
+        shell: bash
+        env:
+          EXPECTED: ${{ steps.env.outputs.expected }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          if [ -z "$CONVEX_DEPLOY_KEY" ]; then
+            echo "::error::Secret CONVEX_DEPLOY_KEY is not set in this job's GitHub environment (see docs/DEPLOY.md)"
+            exit 1
+          fi
+          case "$CONVEX_DEPLOY_KEY" in
+            "$EXPECTED|"*) echo "The key is for $EXPECTED" ;;
+            *) echo "::error::CONVEX_DEPLOY_KEY in this job's GitHub environment is not for $EXPECTED (see docs/DEPLOY.md)"; exit 1 ;;
+          esac
 
       # Tags per the container-deploy contract, plus OCI labels (source, revision, version,
       # created, title, description, licenses). On PRs, {{sha}} and the revision label are
@@ -97,13 +123,14 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         env:
           DOCKER_METADATA_PR_HEAD_SHA: 'true'
-          DOCKER_METADATA_SHORT_SHA_LENGTH: '8'
+          DOCKER_METADATA_SHORT_SHA_LENGTH: '40'
         with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.IMAGE }}
           flavor: latest=false
           tags: |
-            type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
-            type=semver,pattern={{version}}
+            type=raw,value=main-{{date 'YYYYMMDD-HHmmss'}}-{{sha}},enable=${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+            type=raw,value=main,priority=100,enable=${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+            type=semver,pattern=v{{version}}
             type=raw,value=pr-${{ github.event.pull_request.number }}-{{sha}},enable=${{ github.event_name == 'pull_request' }}
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -124,10 +151,6 @@ jobs:
           SITE: ${{ steps.env.outputs.site }}
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: |
-          if [ -z "$CONVEX_DEPLOY_KEY" ]; then
-            echo "::error::Secret CONVEX_DEPLOY_KEY is not set in this job's GitHub environment (see docs/DEPLOY.md)"
-            exit 1
-          fi
           if [ "$(pnpm exec convex env get SITE_URL 2>/dev/null)" != "$SITE" ]; then
             pnpm exec convex env set SITE_URL "$SITE"
           fi
@@ -146,10 +169,6 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: |
-          if [ -z "$CONVEX_DEPLOY_KEY" ]; then
-            echo "::error::Secret CONVEX_DEPLOY_KEY is not set in this job's GitHub environment (see docs/DEPLOY.md)"
-            exit 1
-          fi
           # --cmd runs in a shell convex spawns, with VITE_CONVEX_URL set: expand there.
           # shellcheck disable=SC2016
           args=(--typecheck enable

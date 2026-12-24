@@ -41,7 +41,7 @@ export function getRouter() {
 /**
  * Where the Convex backend is, fixed at build time. In development `convex dev` writes
  * VITE_CONVEX_URL to .env.local; CI passes the URL of the environment's Convex cloud
- * deployment into the image build (see Dockerfile and .github/workflows/container.yml).
+ * deployment into the image build (see Dockerfile and .github/workflows/ci.yml).
  */
 function convexUrl(): string {
   const url = import.meta.env.VITE_CONVEX_URL as string | undefined;

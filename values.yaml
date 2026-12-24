@@ -5,18 +5,24 @@
 #
 # Environments (public app). Each image is built with its environment's Convex cloud
 # deployment URL baked in (see .github/workflows/ci.yml):
-#   live  https://groundhog.clintonbradford.com        highest release tag (1.2.3) -> Convex production
-#   dev   https://groundhog.dev.clintonbradford.com    :main, pinned by digest     -> Convex dev project
-#   PR    https://groundhog-<n>.pr.clintonbradford.com  :pr-<n>-<sha8>, PRs labelled "preview"
-#                                                      -> Convex preview deployment pr-<n>
+#   live  https://groundhog.clintonbradford.com        highest release tag (v1.2.3)            -> Convex groundhog-day
+#   dev   https://groundhog.dev.clintonbradford.com    newest :main-<date>-<time>-<sha40>      -> Convex groundhog-day-dev
+#   PR    https://groundhog-<n>.pr.clintonbradford.com  :pr-<n>-<sha40>, PRs labelled "preview"
+#                                                      -> Convex preview pr-<n> of groundhog-day-dev
 # The hostnames are also written in ci.yml (SITE_URL and the GitHub environment URLs):
 # change both together.
 app:
-  name: groundhogday     # must equal the GitHub repo name (GitHub ignores case); names
+  name: groundhogday     # unique on the cluster; names
                          # namespaces (groundhogday, -dev, -pr-<n>), the image and Argo CD objects
   hostname: groundhog    # first label of every hostname
   scope: misc
   public: true
+
+# Code and images come from the ClintonBradford account (kubernetes-apps owners.yaml): images are
+# ghcr.io/clintonbradford/groundhogday, and previews read this repo's PRs.
+source:
+  owner: clintonbradford
+  repo: GroundhogDay
 
 # No app secrets: the server holds none, and Convex deploy keys stay in GitHub Actions.
 # The image's USER is "node", uid 1000: the chart's default podSecurityContext.

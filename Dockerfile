@@ -1,7 +1,7 @@
 # The web image: the TanStack Start server on :8000. The game's backend is Convex cloud;
 # CI pushes the functions to the environment's Convex deployment first and passes that
 # deployment's URL in as VITE_CONVEX_URL, which Vite bakes into the client. Each image tag
-# (:main, :X.Y.Z, :pr-<n>-<sha8>) is built separately, so each carries its own URL.
+# (:main-<date>-<time>-<sha>, :vX.Y.Z, :pr-<n>-<sha>) is built separately, so each carries its own URL.
 #
 #   docker build --build-arg VITE_CONVEX_URL=https://<deployment>.convex.cloud .
 
