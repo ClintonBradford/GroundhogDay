@@ -1,10 +1,11 @@
-import { checkContent, starterContent, type CheckedContent } from '@groundhog/content';
+import type { CheckedContent } from '@groundhog/content';
 import {
   advance,
   cycleLength,
   fastForward,
   fromSnapshot,
   hashString,
+  SIM_RULES,
   toSnapshot,
   type Command,
   type Scheduled,
@@ -15,9 +16,15 @@ import type { ConvexReactClient } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
-import { COMMAND_PAGE, LIVE_COMMAND_PAGE, SNAPSHOT_MARGIN_MS } from '../../convex/game';
+import { COMMAND_PAGE, CONTENT, contentOf, LIVE_COMMAND_PAGE, SNAPSHOT_MARGIN_MS } from '../../convex/game';
 import { CommandFeed } from './command-feed.ts';
 import type { GameSource } from './source.ts';
+
+/** What to tell a player whose page is older than the server. A new page can take a few minutes to arrive (docs/DEPLOY.md). */
+export const OUTDATED = 'The game has been updated. Reload the page to go on playing; if this message stays, try again in a few minutes.';
+
+/** Whether this page can play a world as the server does. */
+export const canPlay = (world: { content: string; rules: number }) => world.rules === SIM_RULES && Object.hasOwn(CONTENT, world.content);
 
 /** Local checkpoints for rollback: one every this many hops, and at every cycle boundary. */
 const CHECKPOINT_EVERY = 16;
@@ -35,7 +42,7 @@ export interface NetGameInit {
   worldId: Id<'worlds'>;
   sessionId: string;
   seat: number;
-  world: { name: string; startedAt: number; hopMs: number };
+  world: { name: string; startedAt: number; hopMs: number; content: string };
   snapshot: { tick: number; hash: number; data: string };
   /** Server clock minus local clock, in ms. */
   clockOffset: number;
@@ -51,7 +58,7 @@ export interface NetGameInit {
  * - Each server snapshot's hash is compared with the local state at that tick; a mismatch resyncs from it.
  */
 export class NetGame implements GameSource {
-  readonly content: CheckedContent = checkContent(starterContent);
+  readonly content: CheckedContent;
   world: World;
   readonly player: number;
   readonly hopMs: number;
@@ -72,13 +79,16 @@ export class NetGame implements GameSource {
   private rollbacks = 0;
   private notice: string | null = null;
   /** The server's newest snapshot, until `update` has compared it with local state. */
-  private unchecked: { tick: number; hash: number } | null = null;
+  private unchecked: { tick: number; hash: number; rules: number } | null = null;
+  /** The server has moved on to other simulation rules, so this page no longer shows the world as it is. */
+  private outdated = false;
   /** Waiting for a snapshot to catch up from, rather than simulating everything missed. */
   private waiting = false;
   /** Why the last command wasn't accepted, until one is. */
   private sendError: string | null = null;
 
   constructor(private init: NetGameInit) {
+    this.content = contentOf(init.world);
     this.player = init.seat;
     this.hopMs = init.world.hopMs;
     this.world = fromSnapshot(this.content, JSON.parse(init.snapshot.data));
@@ -104,6 +114,7 @@ export class NetGame implements GameSource {
     const parts = [`${this.init.world.name} · seat ${this.player + 1}`];
     if (this.rollbacks) parts.push(`${this.rollbacks} rollback${this.rollbacks > 1 ? 's' : ''}`);
     if (this.resyncs) parts.push(`${this.resyncs} resync${this.resyncs > 1 ? 's' : ''}`);
+    if (this.outdated) parts.push(OUTDATED);
     if (this.sendError) parts.push(this.sendError);
     if (this.notice) parts.push(this.notice);
     return parts.join(' · ');
@@ -117,6 +128,8 @@ export class NetGame implements GameSource {
   setSpeed() {}
 
   submit(cmd: Command) {
+    // It was meant for the world this page shows.
+    if (this.outdated) return;
     const entry = { cmd, at: null as string | null };
     this.submissions.push(entry);
     this.emit();
@@ -241,6 +254,9 @@ export class NetGame implements GameSource {
     const snap = this.unchecked;
     if (!snap) return;
     this.unchecked = null;
+    this.outdated = snap.rules !== SIM_RULES;
+    // Reported by `status`. Starting again from the snapshot wouldn't help: we would only drift from it again.
+    if (this.outdated) return this.emit();
     const cp = this.checkpoints.find((c) => c.tick === snap.tick);
     if (cp && hashString(JSON.stringify(cp.snap)) === snap.hash) return;
     this.waiting = snap.tick > this.world.tick;

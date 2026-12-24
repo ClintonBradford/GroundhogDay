@@ -23,7 +23,8 @@ function SharedWorld() {
         const world = await convex.query(api.worlds.get, { worldId: id });
         const snapshot = await convex.query(api.snapshots.latest, { worldId: id });
         if (!world || !snapshot) throw new Error(GONE);
-        const { NetGame, measureClockOffset } = await import('#/game/net-game.ts');
+        const { canPlay, NetGame, measureClockOffset, OUTDATED } = await import('#/game/net-game.ts');
+        if (!canPlay(world)) throw new Error(OUTDATED);
         const clockOffset = await measureClockOffset(convex);
         return new NetGame({ client: convex, worldId: id, sessionId: session, seat, world, snapshot, clockOffset });
       }}
