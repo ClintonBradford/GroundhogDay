@@ -171,7 +171,8 @@ const crafted: Row[] = [
 
 /**
  * The proposed full goods tree, to replace the starter's goods and recipes: `{ ...starterContent, ...goodsTree }`.
- * No world uses it yet. docs/GOODS.md explains the design, the numbers behind it and what adopting it takes.
+ * No world uses it yet, so index.ts doesn't export it: that would add it to every player's download.
+ * docs/GOODS.md explains the design, the numbers behind it and what adopting it takes.
  */
 export const goodsTree: Pick<ContentInput, 'goods' | 'recipes'> = {
   goods: [

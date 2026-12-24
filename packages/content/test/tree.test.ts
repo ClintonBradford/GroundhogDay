@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ANY_GEM, checkContent, goodsTree, starterContent } from '../src/index.ts';
+import { ANY_GEM, checkContent, starterContent } from '../src/index.ts';
+import { goodsTree } from '../src/tree.ts';
 
 // The promises docs/GOODS.md makes about the tree, so a tuning change that breaks one is noticed.
 const content = checkContent({ ...starterContent, ...goodsTree });
