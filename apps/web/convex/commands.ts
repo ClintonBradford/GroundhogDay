@@ -2,7 +2,8 @@ import { ConvexError, v, type Infer } from 'convex/values';
 import { MAX_REBUILD, onMap, type Command } from '@groundhog/sim';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
-import { ACTIVITY_RESOLUTION_MS, content, INPUT_DELAY_MS, seqFor, tickAt } from './game';
+import { ACTIVITY_RESOLUTION_MS, COMMAND_PAGE, content, INPUT_DELAY_MS, seqFor, tickAt } from './game';
+import { commandCost, spend } from './limits';
 import { needsSnapshot, scheduleSnapshot } from './schedule';
 import { commandArgs } from './validators';
 
@@ -54,9 +55,9 @@ function check(world: Doc<'worlds'>, cmd: ClientCommand) {
  * (territory, space, money) is decided by the simulation when it takes effect, identically on every client
  * (docs/PLAN.md, Conflict resolution).
  *
- * Only the player's own row is written on every command, so players never conflict with each other. The
- * world row is written only to schedule a snapshot when none is pending, to drop a completion prediction the
- * command may change, and hourly to record activity.
+ * Only the player's own row is written on every command, so players never conflict with each other. It also
+ * holds their command allowance (limits.ts). The world row is written only to schedule a snapshot when none
+ * is pending, to drop a completion prediction the command may change, and hourly to record activity.
  */
 export const submit = mutation({
   args: { worldId: v.id('worlds'), sessionId: v.string(), cmd: commandArgs },
@@ -72,8 +73,12 @@ export const submit = mutation({
 
     const now = Date.now();
     const tick = tickAt(world, now + INPUT_DELAY_MS) + 1;
+    // The simulation ignores commands once the world is complete, so don't store them or take snapshots for
+    // them. A prediction still standing at its own tick has come true: nothing arrived in time to change it.
+    const completedAt = world.completedAt ?? world.completesAt;
+    if (completedAt !== undefined && tick > completedAt) throw new ConvexError('This world is complete');
     const playerSeq = player.nextSeq ?? 0;
-    await ctx.db.patch('players', player._id, { nextSeq: playerSeq + 1 });
+    await ctx.db.patch('players', player._id, { nextSeq: playerSeq + 1, ...spend(player, commandCost(cmd), now) });
     const seq = seqFor(world, player.seat, tick, playerSeq);
     const stored = { ...cmd, player: player.seat } as Command;
     await ctx.db.insert('commands', { worldId, seq, tick, cmd: stored });
@@ -81,8 +86,8 @@ export const submit = mutation({
     // Snapshots follow activity: the first command after one schedules the next (schedule.ts).
     const snapshotDue = needsSnapshot(world, now) ? await scheduleSnapshot(ctx, world, tick) : undefined;
     const lastActiveAt = now - (world.lastActiveAt ?? 0) > ACTIVITY_RESOLUTION_MS ? now : undefined;
-    // The next snapshot predicts again. A command after the predicted tick is too late to change it.
-    const mayChangeCompletion = world.completesAt !== undefined && tick <= world.completesAt;
+    // This command may change when the world completes. The next snapshot predicts again.
+    const mayChangeCompletion = world.completesAt !== undefined;
     if (snapshotDue !== undefined || lastActiveAt !== undefined || mayChangeCompletion)
       await ctx.db.patch('worlds', worldId, {
         ...(snapshotDue !== undefined && { snapshotDue }),
@@ -92,9 +97,6 @@ export const submit = mutation({
     return { seq, tick };
   },
 });
-
-/** Most commands returned by one `after` query. A command is at most a few KB (MAX_REBUILD), so a page stays well inside the read limit. */
-export const PAGE = 256;
 
 /** A position in replay order: commands sort by tick, then seq. */
 export const cursor = v.object({ tick: v.number(), seq: v.number() });
@@ -127,13 +129,14 @@ export async function commandsAfter(
 }
 
 /**
- * Commands after a cursor, in replay order. Start from { tick: snapshot tick, seq: -1 }; when a page fills,
- * clients also subscribe from its last row (src/game/command-feed.ts).
+ * Up to `limit` commands after a cursor, in replay order. Start from { tick: snapshot tick, seq: -1 }; when a
+ * page fills, clients also subscribe from its last row (src/game/command-feed.ts).
  */
 export const after = query({
-  args: { worldId: v.id('worlds'), after: cursor },
-  handler: async (ctx, { worldId, after }) => {
-    const rows = await commandsAfter(ctx, worldId, after, PAGE);
+  args: { worldId: v.id('worlds'), after: cursor, limit: v.optional(v.number()) },
+  handler: async (ctx, { worldId, after, limit = COMMAND_PAGE }) => {
+    if (!Number.isInteger(limit) || limit < 1 || limit > COMMAND_PAGE) throw new ConvexError(`limit must be 1–${COMMAND_PAGE}`);
+    const rows = await commandsAfter(ctx, worldId, after, limit);
     return rows.map((r) => ({ tick: r.tick, seq: r.seq, cmd: r.cmd as Command }));
   },
 });

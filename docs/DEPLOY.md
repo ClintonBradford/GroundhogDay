@@ -68,6 +68,10 @@ Things to know:
 - **A preview keeps its data between pushes.** If a schema change no longer fits that data,
   the deploy fails. Delete that preview deployment on the Convex dashboard and push again.
 - **PRs from forks never get a preview:** they receive no secrets.
+- **Joining needs no sign-in,** so anyone can call the public functions. Each player's commands are
+  limited (`apps/web/convex/limits.ts`), but refused calls still count towards Convex's quota. Set a
+  warning threshold under Usage Limits in each production deployment's settings. A disable threshold
+  also caps the cost, but takes the game down until the day or month ends.
 - **Dependencies are pinned for Dependabot.** Actions are pinned by commit SHA and the base
   image by `tag@digest`; `.github/dependabot.yml` updates them weekly, along with npm. Node's
   major stays with `devEngines` (^24), and pnpm's version comes from `packageManager`.
@@ -83,7 +87,7 @@ required one is missing:
 | `AUTH_DISCORD_CLIENT_ID` | the Discord application's client id | any value, e.g. `unused` |
 | `AUTH_DISCORD_CLIENT_SECRET` | the Discord application's client secret | any value, e.g. `unused` |
 | `SITE_URL` | set by CI to the site's origin | unset |
-| `ANONYMOUS_WORLDS` | unset | `allow` |
+| `ANONYMOUS_WORLDS` | unset | `allow` (also offers the fast clock) |
 
 Discord sends players back to one fixed address per deployment,
 `<CONVEX_SITE_URL>/oauth/discord/callback`. One Discord application can list the redirects of
@@ -135,7 +139,8 @@ A replaced deployment has a new name: update `CONVEX_LIVE` or `CONVEX_DEV` in `c
 
 `tools/github/setup.sh` creates the `preview` label, the three environments (`live` only
 admits release tags, so no branch or PR can read its key) and a ruleset that lets only
-repository admins push release tags. It is safe to re-run. Then, from `apps/web`:
+repository admins push release tags. It also makes the workflow token read-only by default and
+turns on secret scanning with push protection. It is safe to re-run. Then, from `apps/web`:
 
 ```bash
 R=ClintonBradford/GroundhogDay

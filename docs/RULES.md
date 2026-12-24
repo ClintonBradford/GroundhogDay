@@ -165,6 +165,7 @@ Freeform will return as an optional per-workshop mode **with its own prefix-free
   - gems that only other players have;
   - shared credit for goods made together (§1);
   - shared goals: altars and world-wide shrines.
+- **[D] Finding a world.** A world is private to people with its link unless its creator lists it in the lobby. A player who has built nothing a day after sitting down gives up their seat if someone else needs it.
 - Players hand goods across territory borders using hand-off buildings, rails and fling pairs.
 
 ## 9. Open questions

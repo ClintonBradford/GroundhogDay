@@ -13,6 +13,7 @@ import type * as cleanup from "../cleanup.js";
 import type * as commands from "../commands.js";
 import type * as crons from "../crons.js";
 import type * as game from "../game.js";
+import type * as limits from "../limits.js";
 import type * as schedule from "../schedule.js";
 import type * as snapshots from "../snapshots.js";
 import type * as users from "../users.js";
@@ -31,6 +32,7 @@ declare const fullApi: ApiFromModules<{
   commands: typeof commands;
   crons: typeof crons;
   game: typeof game;
+  limits: typeof limits;
   schedule: typeof schedule;
   snapshots: typeof snapshots;
   users: typeof users;

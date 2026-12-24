@@ -3,6 +3,7 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { WORLD_TTL_MS } from './game';
+import { deleteSnapshot } from './snapshots';
 
 /** Worlds looked at per run; a full batch schedules another straight away. */
 const REAP_BATCH = 25;
@@ -72,7 +73,7 @@ export const deleteWorldData = internalMutation({
       .query('snapshots')
       .withIndex('by_world_tick', (q) => q.eq('worldId', worldId))
       .collect();
-    for (const s of snapshots) await ctx.db.delete('snapshots', s._id);
+    for (const s of snapshots) await deleteSnapshot(ctx, s);
     const players = await ctx.db
       .query('players')
       .withIndex('by_world', (q) => q.eq('worldId', worldId))

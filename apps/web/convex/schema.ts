@@ -33,11 +33,14 @@ export default defineSchema({
     lastActiveAt: v.optional(v.number()),
     /** Who created it, when they were signed in. */
     createdBy: v.optional(v.id('users')),
+    /** Shown to everyone in the lobby. Otherwise only people given its link can find it. */
+    listed: v.optional(v.boolean()),
     /** Legacy: the old shared command counter and idle flag, left on worlds created before they went. */
     nextSeq: v.optional(v.number()),
     snapshotsIdle: v.optional(v.boolean()),
   })
     .index('by_creator', ['createdBy'])
+    .index('by_listed', ['listed'])
     .index('by_last_active', ['lastActiveAt']),
 
   /** A person sitting in one of a world's seats. Identified by a random session token kept in the browser. */
@@ -48,6 +51,9 @@ export default defineSchema({
     sessionId: v.string(),
     /** This player's next command sequence number (see SEQ_SPAN in game.ts). */
     nextSeq: v.optional(v.number()),
+    /** What was left of this player's command allowance at `tokensAt` (limits.ts); unset until they first use it. */
+    tokens: v.optional(v.number()),
+    tokensAt: v.optional(v.number()),
   })
     .index('by_world', ['worldId', 'seat'])
     .index('by_session', ['sessionId', 'worldId']),
@@ -64,12 +70,20 @@ export default defineSchema({
   })
     .index('by_world_tick', ['worldId', 'tick', 'seq']),
 
-  /** Authoritative world state at a cycle boundary, covering every command with tick < snapshot tick. */
+  /**
+   * Authoritative world state at a cycle boundary, covering every command with tick < snapshot tick. The state
+   * itself is tens of KB and rarely needed, so it is a document of its own: reading a snapshot's tick and hash
+   * doesn't read it.
+   */
   snapshots: defineTable({
     worldId: v.id('worlds'),
     tick: v.number(),
     hash: v.number(),
-    /** JSON of @groundhog/sim's Snapshot. */
-    data: v.string(),
+    dataId: v.optional(v.id('snapshotData')),
+    /** Legacy: the state itself, on snapshots from before `dataId`. */
+    data: v.optional(v.string()),
   }).index('by_world_tick', ['worldId', 'tick']),
+
+  /** A snapshot's state: JSON of @groundhog/sim's Snapshot. Created and deleted with its row in `snapshots`. */
+  snapshotData: defineTable({ data: v.string() }),
 });
