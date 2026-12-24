@@ -2,10 +2,11 @@ import { convexQuery } from '@convex-dev/react-query';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useConvexAuth, useMutation, useQuery as useConvexQuery } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { useEffect, useState } from 'react';
 import { SignedInAs, SignInWithDiscord } from '#/components/SignIn.tsx';
-import { playerName, setPlayerName } from '#/game/session.ts';
+import { playerName, sessionId, setPlayerName } from '#/game/session.ts';
 import { api } from '../../convex/_generated/api';
 
 export const Route = createFileRoute('/')({ component: Lobby });
@@ -17,13 +18,20 @@ function Lobby() {
   const [name, setName] = useState('');
   const [worldName, setWorldName] = useState('');
   const [seats, setSeats] = useState(2);
+  const [listed, setListed] = useState(false);
   const [fast, setFast] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const auth = useConvexAuth();
   const anonymousCreate = useConvexQuery(api.worlds.anonymousCreate);
   const canCreate = auth.isAuthenticated || anonymousCreate === true;
-  useEffect(() => setName(playerName()), []);
-  const now = useNowAt(worlds.data?.map((w) => w.completeAt) ?? []);
+  // The session lives in localStorage, which only the browser has.
+  const [session, setSession] = useState<string | null>(null);
+  const mine = useConvexQuery(api.worlds.mine, session ? { sessionId: session } : 'skip');
+  useEffect(() => {
+    setName(playerName());
+    setSession(sessionId());
+  }, []);
+  const now = useNowAt([...(worlds.data ?? []), ...(mine ?? [])].map((w) => w.completeAt));
 
   return (
     <main className="lobby">
@@ -68,7 +76,7 @@ function Lobby() {
             e.preventDefault();
             setCreateError(null);
             try {
-              const worldId = await create({ name: worldName, seats, hopMs: fast ? 100 : undefined });
+              const worldId = await create({ name: worldName, seats, listed, hopMs: fast ? 100 : undefined });
               await navigate({ to: '/w/$worldId', params: { worldId } });
             } catch (err) {
               setCreateError(err instanceof ConvexError ? String(err.data) : "Couldn't create the world. Please try again.");
@@ -87,8 +95,13 @@ function Lobby() {
             </select>
           </label>{' '}
           <label className="field">
-            <input type="checkbox" checked={fast} onChange={(e) => setFast(e.target.checked)} /> fast clock (testing)
+            <input type="checkbox" checked={listed} onChange={(e) => setListed(e.target.checked)} /> open to everyone (listed below)
           </label>{' '}
+          {anonymousCreate && (
+            <label className="field">
+              <input type="checkbox" checked={fast} onChange={(e) => setFast(e.target.checked)} /> fast clock (testing)
+            </label>
+          )}{' '}
           <button className="button" type="submit">
             Create
           </button>
@@ -101,8 +114,16 @@ function Lobby() {
         )}
       </section>
 
+      {mine && mine.length > 0 && (
+        <section className="panel">
+          <h2>Your worlds</h2>
+          <p className="muted">Send a world's link to the people you want to play with.</p>
+          <WorldList worlds={mine} now={now} />
+        </section>
+      )}
+
       <section className="panel">
-        <h2>Shared worlds</h2>
+        <h2>Open worlds</h2>
         {worlds.isPending ? (
           <p className="muted">Loading…</p>
         ) : worlds.error ? (
@@ -110,22 +131,28 @@ function Lobby() {
         ) : worlds.data.length === 0 ? (
           <p className="muted">None yet.</p>
         ) : (
-          <ul className="worlds">
-            {worlds.data.map((w) => (
-              <li key={w._id}>
-                <Link to="/w/$worldId" params={{ worldId: w._id }}>
-                  {w.name}
-                </Link>{' '}
-                <span className="muted">
-                  {w.completeAt !== null && w.completeAt <= now ? '✔ complete · ' : ''}
-                  {w.players.length}/{w.seats} · {w.players.join(', ') || 'empty'}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <WorldList worlds={worlds.data} now={now} />
         )}
       </section>
     </main>
+  );
+}
+
+function WorldList({ worlds, now }: { worlds: FunctionReturnType<typeof api.worlds.list>; now: number }) {
+  return (
+    <ul className="worlds">
+      {worlds.map((w) => (
+        <li key={w._id}>
+          <Link to="/w/$worldId" params={{ worldId: w._id }}>
+            {w.name}
+          </Link>{' '}
+          <span className="muted">
+            {w.completeAt !== null && w.completeAt <= now ? '✔ complete · ' : ''}
+            {w.players.length}/{w.seats} · {w.players.join(', ') || 'empty'}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -46,6 +46,11 @@ export function snapshotRunAt(world: { startedAt: number; hopMs: number }, tick:
   return world.startedAt + boundary * world.hopMs + SNAPSHOT_MARGIN_MS + 1000;
 }
 
+/** Most commands `commands.after` returns at once. At a few KB each at most, a page stays well inside the read limit. */
+export const COMMAND_PAGE = 256;
+/** Commands in one of a client's live pages, which are sent again in full whenever a command lands in them. */
+export const LIVE_COMMAND_PAGE = 16;
+
 export const MAX_SEATS = 4;
 
 /**

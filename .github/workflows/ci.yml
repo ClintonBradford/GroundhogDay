@@ -29,6 +29,11 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'preview' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Jobs run third-party code (dependencies, tests, builds), so the token can only read the code
+# unless a job asks for more, as `image` does to push to ghcr.io.
+permissions:
+  contents: read
+
 env:
   IMAGE: ghcr.io/clintonbradford/groundhogday
   # One multi-arch image: arm64 for the cluster's Raspberry Pis, amd64 for Intel/AMD
@@ -50,6 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -81,6 +88,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Choose the Convex deployment and site
         id: env

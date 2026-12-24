@@ -15,15 +15,13 @@ import type { ConvexReactClient } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
-import { SNAPSHOT_MARGIN_MS } from '../../convex/game';
+import { COMMAND_PAGE, LIVE_COMMAND_PAGE, SNAPSHOT_MARGIN_MS } from '../../convex/game';
 import { CommandFeed } from './command-feed.ts';
 import type { GameSource } from './source.ts';
 
 /** Local checkpoints for rollback: one every this many hops, and at every cycle boundary. */
 const CHECKPOINT_EVERY = 16;
 const KEEP_CHECKPOINTS = 80;
-/** Must match convex/commands.ts PAGE: a full page means there may be more after its last row. */
-const COMMAND_PAGE = 256;
 /** Most hops simulated in one frame before yielding (catching up after a background tab). */
 const FRAME_BUDGET_HOPS = 20_000;
 
@@ -73,6 +71,12 @@ export class NetGame implements GameSource {
   private resyncs = 0;
   private rollbacks = 0;
   private notice: string | null = null;
+  /** The server's newest snapshot, until `update` has compared it with local state. */
+  private unchecked: { tick: number; hash: number } | null = null;
+  /** Waiting for a snapshot to catch up from, rather than simulating everything missed. */
+  private waiting = false;
+  /** Why the last command wasn't accepted, until one is. */
+  private sendError: string | null = null;
 
   constructor(private init: NetGameInit) {
     this.player = init.seat;
@@ -80,8 +84,9 @@ export class NetGame implements GameSource {
     this.world = fromSnapshot(this.content, JSON.parse(init.snapshot.data));
     this.saveCheckpoint();
     this.commands = new CommandFeed({
-      pageSize: COMMAND_PAGE,
-      watch: (after) => init.client.watchQuery(api.commands.after, { worldId: init.worldId, after }),
+      pageSize: { catchUp: COMMAND_PAGE, live: LIVE_COMMAND_PAGE },
+      fetch: (after, limit) => init.client.query(api.commands.after, { worldId: init.worldId, after, limit }),
+      watch: (after, limit) => init.client.watchQuery(api.commands.after, { worldId: init.worldId, after, limit }),
       // The server trusts commands this old to have committed when it takes a snapshot; so do we.
       settledTick: () => this.serverTick() - Math.ceil(SNAPSHOT_MARGIN_MS / this.hopMs),
       onRows: (rows) => this.receive(rows),
@@ -99,6 +104,7 @@ export class NetGame implements GameSource {
     const parts = [`${this.init.world.name} · seat ${this.player + 1}`];
     if (this.rollbacks) parts.push(`${this.rollbacks} rollback${this.rollbacks > 1 ? 's' : ''}`);
     if (this.resyncs) parts.push(`${this.resyncs} resync${this.resyncs > 1 ? 's' : ''}`);
+    if (this.sendError) parts.push(this.sendError);
     if (this.notice) parts.push(this.notice);
     return parts.join(' · ');
   }
@@ -123,11 +129,12 @@ export class NetGame implements GameSource {
         return send();
       })
       .then(({ tick, seq }) => {
+        this.sendError = null;
         entry.at = `${tick}:${seq}`;
         if (this.seen.has(entry.at)) this.dropSubmission(entry);
       })
       .catch((e: unknown) => {
-        this.notice = `send failed: ${e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e)}`;
+        this.sendError = `send failed: ${e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e)}`;
         this.dropSubmission(entry);
       });
   }
@@ -138,8 +145,9 @@ export class NetGame implements GameSource {
   }
 
   update(now: number) {
+    this.check();
     const target = this.serverTick();
-    if (target <= this.world.tick) return;
+    if (this.waiting || target <= this.world.tick) return;
     this.advanceTo(target);
     const intoHop = (Date.now() + this.init.clockOffset - this.init.world.startedAt) % this.hopMs;
     this.lastHopAt = now - intoHop;
@@ -203,10 +211,7 @@ export class NetGame implements GameSource {
     const cp = [...this.checkpoints].reverse().find((c) => c.tick <= tick);
     if (!cp) {
       // Older than any local checkpoint: start again from the server's latest snapshot, as a reload would.
-      void this.init.client.query(api.snapshots.latest, { worldId: this.init.worldId }).then((snap) => {
-        if (snap) this.resync(snap);
-        else this.notice = 'this world is gone';
-      });
+      void this.resync();
       return;
     }
     const resumeAt = this.world.tick;
@@ -217,27 +222,45 @@ export class NetGame implements GameSource {
   }
 
   private watchSnapshots() {
-    const watch = this.init.client.watchQuery(api.snapshots.latest, { worldId: this.init.worldId });
+    const watch = this.init.client.watchQuery(api.snapshots.latestHash, { worldId: this.init.worldId });
     this.stopSnapshots = watch.onUpdate(() => {
-      let snap;
       try {
-        snap = watch.localQueryResult();
+        this.unchecked = watch.localQueryResult() ?? null;
       } catch {
-        return;
+        // Try again when it next changes.
       }
-      if (snap) this.check(snap);
     });
   }
 
-  /** Compare a server snapshot with local state at the same tick; resync from it if they differ. */
-  private check(snap: { tick: number; hash: number; data: string }) {
-    if (snap.tick > this.world.tick) return this.resync(snap); // we fell behind; the snapshot is a shortcut
+  /**
+   * Compare the server's newest snapshot with local state at the same tick, and resync if they differ. Runs
+   * from `update`, not as the hash arrives: commands that came with it are in the log by then, and a
+   * backgrounded tab, which gets no updates, downloads one snapshot on its return rather than every one.
+   */
+  private check() {
+    const snap = this.unchecked;
+    if (!snap) return;
+    this.unchecked = null;
     const cp = this.checkpoints.find((c) => c.tick === snap.tick);
-    if (!cp) return;
-    if (hashString(JSON.stringify(cp.snap)) !== snap.hash) this.resync(snap);
+    if (cp && hashString(JSON.stringify(cp.snap)) === snap.hash) return;
+    this.waiting = snap.tick > this.world.tick;
+    void this.resync();
   }
 
-  private resync(snap: { tick: number; hash: number; data: string }) {
+  /** Start again from the server's latest snapshot. If it can't be had, carry on from local state. */
+  private async resync() {
+    try {
+      const snap = await this.init.client.query(api.snapshots.latest, { worldId: this.init.worldId });
+      if (snap) this.restart(snap);
+      else this.notice = 'this world is gone';
+    } catch (e) {
+      this.notice = `resync failed: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      this.waiting = false;
+    }
+  }
+
+  private restart(snap: { tick: number; data: string }) {
     const resumeAt = Math.max(this.world.tick, snap.tick);
     this.world = fromSnapshot(this.content, JSON.parse(snap.data));
     this.checkpoints = [];

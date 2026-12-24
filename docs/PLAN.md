@@ -28,7 +28,7 @@ The world is a deterministic tile simulation. Hundreds of groundhogs move every 
 - **Snapshots.** Snapshots follow activity: the first command after a snapshot schedules the next, at the first day boundary after it (plus a settling margin), and it keeps coming each day while commands do. A quiet world takes none, because its latest snapshot and a fast-forward give its state exactly, so it costs no server time. Each snapshot also fast-forwards ahead to predict when the last altar fills, so the lobby can show completion without simulating. The latest three snapshots are kept, and commands older than the oldest of them are pruned. Late joiners and reconnecting clients load the latest snapshot and then the commands since it.
 - **Ordering.** Within a tick, commands are ordered by a seat priority that rotates each tick, then by each player's own sequence number. No counter is shared between players, so their commands never conflict on the server.
 - **Lifetime.** A daily job deletes worlds with no commands or visits for a week, finished or not.
-- **Desync detection.** Each snapshot stores a state hash. Clients compare their hash at that tick and resync on a mismatch.
+- **Desync detection.** Each snapshot stores a state hash. Clients follow only the hash, compare it with their own at that tick, and download the state itself on a mismatch or when they have fallen behind.
 - **Optimistic UI.** A client shows its own placement immediately. If the server rejects it, the next query update rolls it back.
 - **Presence** (cursors, who is online) lives in a separate, lightweight, non-persistent table.
 
@@ -91,7 +91,8 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
     - The world is a torus (RULES §4). The renderer draws each layer once and shows it as copies shifted by whole map periods, so the plane repeats seamlessly.
     - `NetGame` (`/w/$worldId`) replays the log on the server clock, with checkpoints, rollback for late commands, and resync when a snapshot hash differs.
 - Tests:
-  - 29 simulation tests (including wrap-around movement, crafting and placement) and 4 content tests.
+  - `packages/sim` and `packages/content`: unit tests, including wrap-around movement, crafting, placement and determinism.
+  - `apps/web/test/convex`: the Convex functions, run by `convex-test` with the real Convex Auth component.
   - `pnpm smoke`: practice in Edge.
   - `pnpm smoke:mp`: two browsers share a world, agree on state hashes, and match the server's snapshot after a reload.
 - Next:

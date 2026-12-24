@@ -16,7 +16,7 @@ Everything runs through `pnpm`, which downloads the pinned Node version into the
 ```sh
 pnpm install
 pnpm dev          # local Convex backend + web app at http://localhost:3000
-pnpm test         # simulation and content tests
+pnpm test         # simulation, content, web and Convex function tests
 pnpm typecheck
 pnpm smoke        # practice-mode browser test (needs pnpm dev running)
 pnpm smoke:mp     # two-player browser test, about 3 minutes (needs pnpm dev running)
