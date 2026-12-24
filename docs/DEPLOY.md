@@ -135,7 +135,8 @@ A replaced deployment has a new name: update `CONVEX_LIVE` or `CONVEX_DEV` in `c
 
 `tools/github/setup.sh` creates the `preview` label, the three environments (`live` only
 admits release tags, so no branch or PR can read its key) and a ruleset that lets only
-repository admins push release tags. It is safe to re-run. Then, from `apps/web`:
+repository admins push release tags. It also makes the workflow token read-only by default and
+turns on secret scanning with push protection. It is safe to re-run. Then, from `apps/web`:
 
 ```bash
 R=ClintonBradford/GroundhogDay

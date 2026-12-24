@@ -51,7 +51,13 @@ for (const t of ring) {
 }
 await alice.mouse.up();
 await alice.keyboard.press('4');
-p = at(10, 13);
+// The hole goes on the road's west side, on the first tile without a node: where nodes are differs by world.
+const holeY = await alice.evaluate(() => {
+  const w = window.__game.world;
+  return [13, 12, 14, 11, 15].find((y) => w.occ[y * w.width + 10] === -1);
+});
+if (holeY === undefined) throw new Error('no free tile for a hole beside the road');
+p = at(10, holeY);
 await alice.mouse.click(p.x, p.y);
 await alice.keyboard.press('1');
 
@@ -80,15 +86,15 @@ const a = await probe(alice);
 const b = await probe(bob);
 const ok = a.boundary === b.boundary && a.hash !== null && a.hash === b.hash && a.paths > 0 && a.homes === 1 && b.homes === 1;
 
-// The server takes its first snapshot after 5 cycles (tick 820). Once it has, reload Alice: she now starts
-// from the server's state while Bob carries on with his own. They must still agree.
-await alice.waitForFunction(() => window.__game.world.tick > 5 * 164 + 40, null, { timeout: 120_000 });
+// Building made the server take a snapshot at the next dawn (tick 164), settled about 10 s later. Reload
+// Alice: she now starts from the server's state while Bob carries on with his own. They must still agree.
+await alice.waitForFunction(() => window.__game.world.tick > 3 * 164, null, { timeout: 60_000 });
 await alice.reload();
 await alice.waitForSelector('text=Burrowpedia');
 await alice.waitForFunction(() => window.__game.world.tick % 164 > 20, null, { timeout: 60_000 });
 const a2 = await probe(alice);
 const b2 = await probe(bob);
-const serverOk = a2.boundary === b2.boundary && a2.boundary >= 820 && a2.hash !== null && a2.hash === b2.hash && !/resync/.test(b2.status);
+const serverOk = a2.boundary === b2.boundary && a2.boundary >= 3 * 164 && a2.hash !== null && a2.hash === b2.hash && !/resync/.test(b2.status);
 await alice.screenshot({ path: `${out}/mp-alice-reloaded.png` });
 
 console.log(JSON.stringify({ worldUrl, alice: a, bob: b, sameStateAtLastDawn: ok, afterReload: { alice: a2, bob: b2 }, matchesServer: serverOk, errors }, null, 2));

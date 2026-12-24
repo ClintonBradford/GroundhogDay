@@ -5,7 +5,8 @@
 #   - environments live, dev and preview, which hold the Convex deploy keys and list
 #     deployments; live only admits release tags (v1.2.3);
 #   - a tag ruleset: only repository admins may create, move or delete release tags, since
-#     a release tag deploys to production.
+#     a release tag deploys to production;
+#   - a read-only default token for workflows, and secret scanning with push protection.
 #
 # It does not set secrets: do that by hand (docs/DEPLOY.md, setup step 2), so keys never pass
 # through a script or a command line.
@@ -93,6 +94,25 @@ else
   api -X POST "repos/$repo/rulesets" --input - >/dev/null <<<"$ruleset"
 fi
 echo "ruleset: Release tags (admins only)"
+
+# --- workflow token and secret scanning --------------------------------------------------
+# Workflows get a read-only token unless a job asks for more, and can't approve PRs.
+api -X PUT "repos/$repo/actions/permissions/workflow" \
+  -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false >/dev/null
+echo "workflow token: read-only by default"
+
+# Free on public repositories; a private one without GitHub Secret Protection refuses it.
+if api -X PATCH "repos/$repo" --input - >/dev/null <<'EOF'
+{"security_and_analysis": {
+  "secret_scanning": {"status": "enabled"},
+  "secret_scanning_push_protection": {"status": "enabled"}
+}}
+EOF
+then
+  echo "secret scanning: on, with push protection"
+else
+  echo "note: could not turn on secret scanning; see the repository's security settings" >&2
+fi
 
 # --- leftovers from the earlier, repository-level secrets ---------------------------------
 for name in CONVEX_DEPLOY_KEY_LIVE CONVEX_DEPLOY_KEY_DEV CONVEX_DEPLOY_KEY_PREVIEW; do
