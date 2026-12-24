@@ -10,11 +10,28 @@ const client = fileURLToPath(new URL('./dist/client', import.meta.url));
 const assets = staticMiddleware({ dir: client, maxAge: 31536000, immutable: true });
 const other = staticMiddleware({ dir: client });
 
+/**
+ * Sent with every response. The policy holds only directives that need no changes to the page: limiting
+ * scripts as well would take a nonce on TanStack Start's inline scripts and Pixi's build without eval.
+ */
+const SECURITY_HEADERS = {
+  'content-security-policy': "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'",
+  'strict-transport-security': 'max-age=31536000',
+  'x-content-type-options': 'nosniff',
+  // A world's address is all anyone needs to join it, so don't pass it on to other sites.
+  'referrer-policy': 'same-origin',
+};
+
 serve({
   port: Number(process.env.PORT ?? 8000),
   hostname: process.env.HOST ?? '0.0.0.0',
   gracefulShutdown: true,
   middleware: [
+    async (_request, next) => {
+      const response = await next();
+      for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, value);
+      return response;
+    },
     (request, next) =>
       new URL(request.url).pathname === '/healthz' ? new Response('ok') : next(),
     // Vite fingerprints everything under /assets: cache it for a year.
