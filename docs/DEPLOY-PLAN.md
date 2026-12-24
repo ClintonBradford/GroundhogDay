@@ -46,19 +46,10 @@ functions, then builds an image with that deployment's URL baked in. Argo CD doe
 Not checked: a full container build, whether the cluster's `ghcr-pull` tokens can read
 `ClintonBradford` packages, and whether the two GitHub Apps are installed on that account.
 
-## Decide first: the repository is public
+## The repository is public
 
-The first push of `main` publishes its whole history, including `inspiration/recipedia/`:
-someone else's archived JavaScript and Leap Day's icon sheets, with no licence to
-redistribute them. The wiki pages are CC BY-SA and attributed, so they are fine.
-
-**Recommended:** remove `inspiration/recipedia/` from history before the first push, and keep
-the files locally, git-ignored. Only 17 unpushed commits are affected, so this is cheap now
-and disruptive later. `tools/research/extract.py` keeps working locally.
-
-The alternative, making the repository private, costs more: on a free personal account,
-private repositories have no GitHub environments, which this design uses to keep the
-production key away from PR builds.
+`inspiration/` (archived third-party material) was published with the first pushes and removed
+from `main`'s history on 2026-12-24. It is git-ignored and kept only locally.
 
 ## Step 1. Update this repository (no pushes)
 
@@ -260,7 +251,7 @@ environment and comments on the PR.
 
 | Yours (accounts and secrets) | Claude can do, with your go-ahead for each push |
 | --- | --- |
-| The `inspiration/recipedia/` decision | Step 1, and the history clean-up if you choose it |
+| | Step 1 |
 | Discord credentials and redirects, preview key (2.2, 2.4, 2.5) | The rest of steps 2 and 3 |
 | GitHub App installs and 1Password (4.1, 4.2) | The `kubernetes-core` commits (4.3, 4.4) |
 | Package visibility (5.2) | Steps 5 to 8 |

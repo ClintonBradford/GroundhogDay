@@ -14,6 +14,9 @@ recipes.json
 dist-ssr/
 *.local
 
+# Archived third-party reference material: kept locally, never published
+/inspiration/
+
 # Agent skill files written by tooling (e.g. convex dev)
 .agents/
 .claude/skills/

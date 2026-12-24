@@ -70,6 +70,8 @@ Bandwidth is about one small record per player action, regardless of how many cr
 Worlds keep running while nobody is connected. Income is the reconciled day (`docs/RULES.md` §2): what a whole day earns with the current layout, a pure function of that layout, paid out every few seconds. With no commands arriving offline, catch-up is the elapsed time × that rate. No simulation is needed beyond computing one day. The full design, including scheduled wake-ups at day boundaries and the "while you were away" view, is still to be written.
 
 ## Inputs
+`inspiration/` is third-party material, so it is git-ignored and kept only locally.
+
 - `inspiration/recipedia/recipedia-compressed.js`: a Wayback Machine capture of the fan recipedia, the newest content version we have.
   - It holds 145 goods: 4 common materials, 9 gem types, and 131 crafted goods with recipe variants by level.
   - It is untrusted archived JS: parse it, never execute it.
