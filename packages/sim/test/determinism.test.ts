@@ -7,6 +7,7 @@ import {
   fromSnapshot,
   periodicHash,
   placeNode,
+  replay,
   rng,
   stateHash,
   toSnapshot,
@@ -130,5 +131,38 @@ describe('fastForward', () => {
       expect(fast.tick).toBe(to);
       expect(stateHash(fast)).toBe(stateHash(slow));
     }
+  });
+});
+
+describe('replay', () => {
+  const cycle = cycleLength(newWorld());
+  // Quiet gaps of several days, commands mid-day, at a dawn and at night, and two on one tick.
+  const late: Scheduled[] = [
+    { tick: 9 * cycle + 37, seq: 0, cmd: { type: 'path', player: 0, x: 14, y: 10, path: null } },
+    { tick: 9 * cycle + 37, seq: 1, cmd: { type: 'path', player: 0, x: 14, y: 10, path: 'dirt' } },
+    { tick: 15 * cycle, seq: 2, cmd: { type: 'build', player: 1, building: 'home', x: 31, y: 14, rot: 1 } },
+    { tick: 22 * cycle - 1, seq: 3, cmd: { type: 'path', player: 1, x: 30, y: 12, path: null } },
+  ];
+
+  for (const seed of [7, 8, 9])
+    it(`gives the same state as stepping every hop (seed ${seed})`, () => {
+      const log = [...randomLog(seed), ...late];
+      for (const to of [9 * cycle + 37, 15 * cycle, 30 * cycle + 5]) {
+        const slow = newWorld();
+        const fast = newWorld();
+        advance(slow, log, to);
+        replay(fast, log, to);
+        expect(fast.tick).toBe(to);
+        expect(stateHash(fast)).toBe(stateHash(slow));
+      }
+    });
+
+  it('crosses a very long quiet gap before a command quickly', () => {
+    const w = newWorld();
+    const tick = 200_000 * cycle + 5;
+    const started = performance.now();
+    replay(w, [...setupLog(), { tick, seq: 0, cmd: { type: 'clear', player: 0 } }], tick + 10);
+    expect(w.tick).toBe(tick + 10);
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 });

@@ -55,6 +55,14 @@ export const BuildingDef = z.object({
   radius: z.number().int().min(0).default(0),
   /** Goods an altar wants delivered, and how many of each. */
   wants: z.array(z.object({ good: Id, count: z.number().int().min(1) })).default([]),
+  /**
+   * What an altar gives from the moment it gets everything it wants in a day until that day ends, so
+   * finishing sooner gives more. salePct: percentage on top of every good sold at a burrow, for every player.
+   * restock: goods added to every resource node's stock.
+   */
+  reward: z
+    .object({ salePct: z.number().int().min(0).default(0), restock: z.number().int().min(0).default(0) })
+    .default({ salePct: 0, restock: 0 }),
   /** Players whose different gems an altar's wants need, for choosing altars that suit a world. */
   heirs: z.number().int().min(1).default(1),
 });
@@ -88,6 +96,11 @@ export const Rules = z.object({
   startingMoney: z.number().int().min(0),
   /** Value used for an ANY_GEM recipe input when deriving crafted values. */
   gemInputValue: z.number().int().positive(),
+  /**
+   * Percentage on top of a good's value paid for delivering it to an altar that wants it (up to what the
+   * altar wants that day), to every player whose resources went into it.
+   */
+  altarBonusPct: z.number().int().min(0),
 });
 
 export const Content = z.object({

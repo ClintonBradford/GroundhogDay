@@ -26,7 +26,7 @@ export type Command =
   | { type: 'path'; player: number; x: number; y: number; /** Path id, or null to remove. */ path: string | null }
   | { type: 'demolish'; player: number; id: number }
   | { type: 'setRecipe'; player: number; id: number; recipe: string | null }
-  /** Move (and/or rotate) one of the player's buildings, for free. Paths cannot be moved. */
+  /** Move (and/or rotate) one of the player's holes or workshops, for free. Maypoles and paths cannot be moved. */
   | { type: 'move'; player: number; id: number; x: number; y: number; rot: Dir }
   /** Remove every home, workshop, maypole and path the player owns, refunding them all: a clean slate. */
   | { type: 'clear'; player: number }
@@ -62,8 +62,24 @@ export type RejectReason =
   | 'nothing_to_do'
   | 'cannot_move';
 
-/** Most items one rebuild command may carry. */
-export const MAX_REBUILD = 5000;
+/**
+ * Most items one rebuild command may carry. Kept small so a command stays a few KB: clients page through
+ * the command log, and a page must stay well inside the server's per-query read limit. Larger undos are
+ * sent as several rebuild commands in a row (see `rebuildCommands`).
+ */
+export const MAX_REBUILD = 100;
+
+/** Whether (x, y) is a tile of the map as stored: whole numbers, not wrapped. Commands must use these. */
+export function onMap(w: { width: number; height: number }, x: number, y: number) {
+  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < w.width && y < w.height;
+}
+
+/** One undo, as rebuild commands of at most MAX_REBUILD items each, in order. */
+export function rebuildCommands(player: number, items: Built[]): Command[] {
+  const out: Command[] = [];
+  for (let i = 0; i < items.length; i += MAX_REBUILD) out.push({ type: 'rebuild', player, items: items.slice(i, i + MAX_REBUILD) });
+  return out;
+}
 
 export type CommandResult = { ok: true } | { ok: false; reason: RejectReason };
 
@@ -150,6 +166,7 @@ function apply(w: World, cmd: Command): CommandResult {
 
   switch (cmd.type) {
     case 'build': {
+      if (!onMap(w, cmd.x, cmd.y)) return { ok: false, reason: 'out_of_bounds' };
       const def = c.buildings.get(cmd.building);
       if (!def) return { ok: false, reason: 'unknown_building' };
       if (!def.cost) return { ok: false, reason: 'not_for_sale' };
@@ -171,14 +188,15 @@ function apply(w: World, cmd: Command): CommandResult {
       const e = w.entities[cmd.id];
       if (!e) return { ok: false, reason: 'not_found' };
       if (e.owner !== p.id) return { ok: false, reason: 'not_yours' };
-      if (e.kind !== 'home' && e.kind !== 'workshop' && e.kind !== 'tower') return { ok: false, reason: 'cannot_move' };
+      // Maypoles stay put: moving one would shift territory, and contested ground goes to the oldest claim,
+      // so a moved maypole could take ground (and what stands on it) from a neighbour.
+      if (e.kind !== 'home' && e.kind !== 'workshop') return { ok: false, reason: 'cannot_move' };
+      if (!onMap(w, cmd.x, cmd.y)) return { ok: false, reason: 'out_of_bounds' };
       const def = c.buildings.get(e.def)!;
       const fp = footprint(def, cmd.rot);
       if (fp.w > w.width || fp.h > w.height) return { ok: false, reason: 'out_of_bounds' };
-      const nx = ((cmd.x % w.width) + w.width) % w.width;
-      const ny = ((cmd.y % w.height) + w.height) % w.height;
-      if (nx === e.x && ny === e.y && cmd.rot === e.rot) return { ok: false, reason: 'no_change' };
-      const old = { x: e.x, y: e.y, rot: e.rot, w: e.w, h: e.h, roles: e.roles, owner: w.owner.slice() };
+      if (cmd.x === e.x && cmd.y === e.y && cmd.rot === e.rot) return { ok: false, reason: 'no_change' };
+      const old = { x: e.x, y: e.y, rot: e.rot, w: e.w, h: e.h, roles: e.roles };
       const occupy = (id: number) => {
         for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = id;
       };
@@ -186,20 +204,14 @@ function apply(w: World, cmd: Command): CommandResult {
         occupy(NONE);
         Object.assign(e, { x: old.x, y: old.y, rot: old.rot, w: old.w, h: old.h, roles: old.roles });
         occupy(e.id);
-        w.owner.set(old.owner);
         return { ok: false, reason };
       };
       // Lift it off the map, then check the new spot as if building there.
       occupy(NONE);
       if (!ownsArea(w, p.id, cmd.x, cmd.y, fp.w, fp.h)) return restore('not_your_territory');
       if (!areaFree(w, cmd.x, cmd.y, fp.w, fp.h)) return restore('occupied');
-      Object.assign(e, { x: nx, y: ny, rot: cmd.rot, w: fp.w, h: fp.h, roles: fp.cells });
+      Object.assign(e, { x: cmd.x, y: cmd.y, rot: cmd.rot, w: fp.w, h: fp.h, roles: fp.cells });
       occupy(e.id);
-      if (e.kind === 'tower') {
-        // Its melted ground moves with it; refused if that would strand the player's roads or buildings.
-        recomputeTerritory(w);
-        if (strandedBy(w, p.id, old.owner)) return restore('territory_in_use');
-      }
       if (e.kind === 'workshop') {
         // A moved workshop keeps its recipe but starts empty.
         e.slots.fill(NONE);
@@ -249,6 +261,7 @@ function apply(w: World, cmd: Command): CommandResult {
     }
 
     case 'path': {
+      if (!onMap(w, cmd.x, cmd.y)) return { ok: false, reason: 'out_of_bounds' };
       const i = tileIndex(w, cmd.x, cmd.y);
       if (w.owner[i] !== p.id) return { ok: false, reason: 'not_your_territory' };
       if (w.occ[i] !== NONE) return { ok: false, reason: 'occupied' };

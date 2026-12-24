@@ -55,20 +55,26 @@ describe('moving buildings', () => {
     expect([w.walkers[0]!.x, w.walkers[0]!.y, w.walkers[0]!.dir]).toEqual([13, 12, 3]);
   });
 
-  it('a maypole carries its melted ground with it, unless that strands roads', () => {
+  it('a maypole cannot be moved', () => {
     const w = testWorld();
     w.owner.fill(NONE);
     for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) if ((x - 10) ** 2 + (y - 10) ** 2 <= 49) w.owner[tileIndex(w, x, y)] = 0;
     w.players[0]!.money = 1_000_000;
     applyCommand(w, { type: 'build', player: 0, building: 'maypole', x: 10, y: 3, rot: 0 });
     const pole = w.entities.find((e) => e?.kind === 'tower')!;
-    expect(w.owner[tileIndex(w, 10, 18)]).toBe(0); // 10,3 - 5 wraps to row 18
-    expect(applyCommand(w, { type: 'move', player: 0, id: pole.id, x: 3, y: 10, rot: 0 })).toEqual({ ok: true });
-    expect(w.owner[tileIndex(w, 10, 18)]).toBe(NONE);
-    expect(w.owner[tileIndex(w, 18, 10)]).toBe(0); // 3 - 5 wraps to column 18
-    applyCommand(w, { type: 'path', player: 0, x: 18, y: 10, path: 'dirt' });
-    expect(applyCommand(w, { type: 'move', player: 0, id: pole.id, x: 10, y: 3, rot: 0 })).toEqual({ ok: false, reason: 'territory_in_use' });
-    expect([pole.x, pole.y]).toEqual([3, 10]);
-    expect(w.owner[tileIndex(w, 18, 10)]).toBe(0);
+    const owner = w.owner.slice();
+    expect(applyCommand(w, { type: 'move', player: 0, id: pole.id, x: 3, y: 10, rot: 0 })).toEqual({ ok: false, reason: 'cannot_move' });
+    expect(applyCommand(w, { type: 'move', player: 0, id: pole.id, x: 10, y: 3, rot: 1 })).toEqual({ ok: false, reason: 'cannot_move' });
+    expect([pole.x, pole.y, pole.rot]).toEqual([10, 3, 0]);
+    expect(w.owner).toEqual(owner);
+  });
+
+  it('refuses positions that are not whole tiles on the map', () => {
+    const w = testWorld();
+    w.players[0]!.money = 1_000_000;
+    for (const [x, y] of [[NaN, 3], [Infinity, 3], [2 ** 53 + 1, 3], [3.5, 3], [-1, 3], [3, w.height]] as const) {
+      expect(applyCommand(w, { type: 'build', player: 0, building: 'workshop_small', x, y, rot: 0 })).toEqual({ ok: false, reason: 'out_of_bounds' });
+      expect(applyCommand(w, { type: 'path', player: 0, x, y, path: 'dirt' })).toEqual({ ok: false, reason: 'out_of_bounds' });
+    }
   });
 });

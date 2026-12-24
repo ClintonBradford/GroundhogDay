@@ -205,10 +205,10 @@ export class Renderer {
     this.camera.position.set(sx - before.x * scale, sy - before.y * scale);
   }
 
-  /** Movable: the player's own holes, workshops and maypoles. */
+  /** Movable: the player's own holes and workshops. Maypoles stay where they were built. */
   private movable(id: number) {
     const e = this.game.world.entities[id];
-    return !!e && e.owner === this.game.player && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower');
+    return !!e && e.owner === this.game.player && (e.kind === 'home' || e.kind === 'workshop');
   }
 
   private startMove(x: number, y: number) {

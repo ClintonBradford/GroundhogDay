@@ -2,7 +2,8 @@ import { ConvexQueryClient } from '@convex-dev/react-query';
 import { QueryClient } from '@tanstack/react-query';
 import { createRouter as createTanStackRouter } from '@tanstack/react-router';
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query';
-import { ConvexProvider } from 'convex/react';
+import { ConvexAuthProvider } from '@convex-dev/auth/react';
+import { api } from '../convex/_generated/api';
 import { routeTree } from './routeTree.gen';
 
 export function getRouter() {
@@ -23,7 +24,15 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
-    Wrap: ({ children }) => <ConvexProvider client={convexQueryClient.convexClient}>{children}</ConvexProvider>,
+    // Sign-in (Discord) is only needed to create worlds; tokens live in localStorage, in memory during SSR.
+    Wrap: ({ children }) => (
+      <ConvexAuthProvider
+        client={convexQueryClient.convexClient}
+        api={{ refreshSession: api.auth.refreshSession, signOut: api.auth.signOut, isAuthenticated: api.auth.isAuthenticated }}
+      >
+        {children}
+      </ConvexAuthProvider>
+    ),
   });
   setupRouterSsrQueryIntegration({ router, queryClient });
   return router;

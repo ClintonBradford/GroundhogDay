@@ -57,6 +57,10 @@ export function fromSnapshot(content: CheckedContent, s: Snapshot): World {
     layoutVersion: 0,
     ledger: null,
     sales: null,
+    altarSales: null,
+    finished: null,
+    saleBonus: null,
+    saleBoost: 0,
     offerings: null,
     completedAt: snap.completedAt,
   };

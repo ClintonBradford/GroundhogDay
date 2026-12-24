@@ -32,9 +32,9 @@ describe('toroidal world', () => {
     expect(applyCommand(w, { type: 'build', player: 0, building: 'workshop_small', x: 19, y: 19, rot: 0 })).toEqual({ ok: true });
     const ws = w.entities.find((e) => e?.kind === 'workshop')!;
     for (const [x, y] of [[19, 19], [0, 19], [19, 0], [0, 0]] as const) expect(w.occ[tileIndex(w, x, y)]).toBe(ws.id);
-    // Anything overlapping it, from either side of the edge, is refused.
+    // Anything overlapping it, from either side of the edge, is refused (commands give wrapped coordinates).
     expect(applyCommand(w, { type: 'build', player: 0, building: 'home', x: 0, y: 0, rot: 0 })).toEqual({ ok: false, reason: 'occupied' });
-    expect(applyCommand(w, { type: 'build', player: 0, building: 'home', x: -1, y: -1, rot: 0 })).toEqual({ ok: false, reason: 'occupied' });
+    expect(applyCommand(w, { type: 'build', player: 0, building: 'home', x: 19, y: 19, rot: 0 })).toEqual({ ok: false, reason: 'occupied' });
   });
 
   it('a workshop straddling the edge takes inputs and gives outputs across it', () => {

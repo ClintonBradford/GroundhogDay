@@ -27,7 +27,7 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
 ## 2. Time
 
 - **The day is the unit of play [W].** At dawn every resource node respawns and groundhogs leave their homes. At dusk they vanish, and a short night passes.
-- **Length:** a day is about 90 s, then a night of about 10 s, so about 36 days per real hour [W]. **[D]** A world lasts until every altar is filled (§7), not a fixed time; the original's worlds lasted 4 real days [P].
+- **Length:** a day is about 90 s, then a night of about 10 s, so about 36 days per real hour [W]. **[D]** A world lasts until every altar is filled (§7), not a fixed time; the original's worlds lasted 4 real days [P]. **[D]** A world nobody plays or visits for a week is cleared, finished or not.
 - **Ticks:** the simulation tick is one "hop". One day is 148 hops [W].
 - **Layout changes take effect at once.** New roads are walkable immediately, and a hole built during the day puts its groundhog out straight away. Demolishing a hole sends its groundhog home. The visible day just carries on with the new layout.
 - **Income comes from the reconciled day.** A day's income is the total sale value of what one *whole* day, from dawn, would sell with the layout as it stands now. It is shown as "+X per day" [W]. The partly built visible day does not set the income; it matches the reconciled day only from the next dawn.
@@ -35,7 +35,7 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
   - Visible sales are for show and credit nothing themselves.
   - [D] Income is a pure function of the layout, so every client computes the same figure, and offline catch-up multiplies it with no simulation beyond one day.
 - **[D] Days are independent.** Each dawn clears everything except what is built: walkers, workshop slots and products, and carried goods all go, and nodes restock. A day depends only on the built layout (buildings, roads, territory, and which altar wants are already filled). Movement has no randomness, so a day with no new commands plays out exactly like the previous one, and like the reconciled day.
-  - Only running totals carry over: money, and altar progress.
+  - Only running totals carry over: money. Altars start again each dawn too (§7).
 
 ## 3. Walkers (groundhogs, and later carts)
 
@@ -78,7 +78,7 @@ Costs rise linearly with each one built: the first costs C, then each next one c
 - **Maypoles** can come down; their ground refreezes unless another burrow or maypole holds it. Territory is recomputed from all burrows and maypoles in build order, so earlier claims keep contested tiles. Taking one down is refused while any of the player's roads or buildings stand on ground that would refreeze.
 - Burrows, nodes and altars cannot be demolished.
 
-**[D] Moving:** a player's holes, workshops and maypoles can be dragged to a new spot or rotated, for free. The new spot must be the player's own clear ground (it may overlap the building's old tiles). A moved workshop keeps its recipe but starts empty, and a moved hole's groundhog starts again from the new spot. A moved maypole takes its melted ground with it, refused if that would strand roads or buildings. Paths cannot be moved.
+**[D] Moving:** a player's holes and workshops can be dragged to a new spot or rotated, for free. The new spot must be the player's own clear ground (it may overlap the building's old tiles). A moved workshop keeps its recipe but starts empty, and a moved hole's groundhog starts again from the new spot. Maypoles cannot be moved: contested ground belongs to the oldest claim, so a moved maypole could take a neighbour's ground from under their roads and buildings. To put one elsewhere, demolish it and build again. Paths cannot be moved.
 
 | Concept | Size | Notes |
 |---|---|---|
@@ -148,9 +148,14 @@ Freeform will return as an optional per-workshop mode **with its own prefix-free
   - Altars are placed when the world is made, in the frozen land between players (on the torus there are two such points per pair of neighbours).
   - An altar is melted once its centre tile is claimed, by any player's maypole. Frozen altars take nothing.
   - Groundhogs passing a melted altar leave any good it still wants, whoever they belong to. Progress is shared.
-  - Like income, deliveries count from the reconciled day, credited in instalments. A want that fills stops accepting that good.
+  - Deliveries follow the reconciled day: an altar shows each good on the hop the reconciled day delivers it, so with the layout as it stands it gets the same goods at the same moments every day.
+  - **Altars reset daily.** An altar takes at most what it wants in a day and starts again from nothing each dawn.
+  - **Finishing an altar gives its reward for the rest of that day.** On the hop an altar gets the last of everything it wants, its reward starts, and it lasts until the day ends, so finishing earlier gives more. It is earned again each day the altar is finished. Each altar's reward is set in content (`reward` on the altar):
+    - `salePct`: every good sold at a burrow pays that much more, for every player. Rewards from several altars add up.
+    - `restock`: every resource node gets that many more goods.
+  - **Wanted deliveries pay a bonus.** Each good an altar takes pays its value plus a bonus (`altarBonusPct` in the content rules, 20% by default) to every player whose resources went into it, whether or not the altar is finished that day.
   - Some altars need goods with several players' gems (the original's "heirs").
-  - **When every altar is filled, the world is complete.** It can still be visited but no longer changed.
+  - **When every altar is finished in the same day, the world is complete.** It can still be visited but no longer changed, until a week passes with no visits and it is cleared (§2).
 - Shrines and totems are not built yet.
 
 ## 8. Multiplayer shape

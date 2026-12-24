@@ -12,14 +12,17 @@ import {
   type World,
 } from '@groundhog/sim';
 import type { ConvexReactClient } from 'convex/react';
+import { ConvexError } from 'convex/values';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
+import { SNAPSHOT_MARGIN_MS } from '../../convex/game';
+import { CommandFeed } from './command-feed.ts';
 import type { GameSource } from './source.ts';
 
 /** Local checkpoints for rollback: one every this many hops, and at every cycle boundary. */
 const CHECKPOINT_EVERY = 16;
 const KEEP_CHECKPOINTS = 80;
-/** Must match convex/commands.ts PAGE: a full page means there may be more, so re-subscribe further on. */
+/** Must match convex/commands.ts PAGE: a full page means there may be more after its last row. */
 const COMMAND_PAGE = 256;
 /** Most hops simulated in one frame before yielding (catching up after a background tab). */
 const FRAME_BUDGET_HOPS = 20_000;
@@ -58,10 +61,12 @@ export class NetGame implements GameSource {
   readonly canChangeSpeed = false;
   lastHopAt = 0;
   private log: Scheduled[] = [];
-  private seen = new Set<number>();
-  private submissions: Array<{ cmd: Command; seq: number | null }> = [];
+  /** Commands already in the log, by `tick:seq` (unique per world). */
+  private seen = new Set<string>();
+  /** Sent commands not yet back in the log, shown as ghosts; `at` is their place once the server replies. */
+  private submissions: Array<{ cmd: Command; at: string | null }> = [];
   private checkpoints: Checkpoint[] = [];
-  private stopCommands: (() => void) | null = null;
+  private commands: CommandFeed;
   private stopSnapshots: (() => void) | null = null;
   private listeners = new Set<() => void>();
   private version = 0;
@@ -74,7 +79,15 @@ export class NetGame implements GameSource {
     this.hopMs = init.world.hopMs;
     this.world = fromSnapshot(this.content, JSON.parse(init.snapshot.data));
     this.saveCheckpoint();
-    this.watchCommands(init.snapshot.tick);
+    this.commands = new CommandFeed({
+      pageSize: COMMAND_PAGE,
+      watch: (after) => init.client.watchQuery(api.commands.after, { worldId: init.worldId, after }),
+      // The server trusts commands this old to have committed when it takes a snapshot; so do we.
+      settledTick: () => this.serverTick() - Math.ceil(SNAPSHOT_MARGIN_MS / this.hopMs),
+      onRows: (rows) => this.receive(rows),
+      onError: (e) => (this.notice = `commands: ${e instanceof Error ? e.message : String(e)}`),
+    });
+    this.commands.start({ tick: init.snapshot.tick, seq: -1 });
     this.watchSnapshots();
   }
 
@@ -98,23 +111,28 @@ export class NetGame implements GameSource {
   setSpeed() {}
 
   submit(cmd: Command) {
-    const entry = { cmd, seq: null as number | null };
+    const entry = { cmd, at: null as string | null };
     this.submissions.push(entry);
     this.emit();
     const { player: _player, ...args } = cmd;
-    this.init.client
-      .mutation(api.commands.submit, { worldId: this.init.worldId, sessionId: this.init.sessionId, cmd: args })
-      .then(({ seq }) => {
-        entry.seq = seq;
-        if (this.seen.has(seq)) this.dropSubmission(entry);
+    const send = () => this.init.client.mutation(api.commands.submit, { worldId: this.init.worldId, sessionId: this.init.sessionId, cmd: args });
+    // A refusal (ConvexError) is final; anything else (a dropped connection, a write conflict) is tried once more.
+    send()
+      .catch((e: unknown) => {
+        if (e instanceof ConvexError) throw e;
+        return send();
+      })
+      .then(({ tick, seq }) => {
+        entry.at = `${tick}:${seq}`;
+        if (this.seen.has(entry.at)) this.dropSubmission(entry);
       })
       .catch((e: unknown) => {
-        this.notice = `send failed: ${e instanceof Error ? e.message : String(e)}`;
+        this.notice = `send failed: ${e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e)}`;
         this.dropSubmission(entry);
       });
   }
 
-  private dropSubmission(entry: { seq: number | null }) {
+  private dropSubmission(entry: { at: string | null }) {
     this.submissions = this.submissions.filter((s) => s !== entry);
     this.emit();
   }
@@ -159,47 +177,36 @@ export class NetGame implements GameSource {
     if (this.checkpoints.length > KEEP_CHECKPOINTS) this.checkpoints.shift();
   }
 
-  private watchCommands(fromTick: number) {
-    this.stopCommands?.();
-    const watch = this.init.client.watchQuery(api.commands.fromTick, { worldId: this.init.worldId, fromTick });
-    const onUpdate = () => {
-      let rows;
-      try {
-        rows = watch.localQueryResult();
-      } catch (e) {
-        this.notice = `commands: ${e instanceof Error ? e.message : String(e)}`;
-        return;
-      }
-      if (rows) this.receive(rows);
-    };
-    this.stopCommands = watch.onUpdate(onUpdate);
-    onUpdate();
-  }
-
-  private receive(rows: Array<{ tick: number; seq: number; cmd: Command }>) {
+  /** Add rows of the command log, most of which may be here already. */
+  private receive(rows: readonly Scheduled[]) {
     let earliestLate = Infinity;
     let added = false;
     for (const r of rows) {
-      if (this.seen.has(r.seq)) continue;
-      this.seen.add(r.seq);
+      const at = `${r.tick}:${r.seq}`;
+      if (this.seen.has(at)) continue;
+      this.seen.add(at);
       this.log.push(r);
       added = true;
       if (r.tick < this.world.tick) earliestLate = Math.min(earliestLate, r.tick);
-      const mine = this.submissions.find((s) => s.seq === r.seq);
+      const mine = this.submissions.find((s) => s.at === at);
       if (mine) this.dropSubmission(mine);
     }
-    if (!added) return;
-    this.log.sort((a, b) => a.tick - b.tick || a.seq - b.seq);
-    if (earliestLate < Infinity) this.rollback(earliestLate);
-    if (rows.length >= COMMAND_PAGE) this.watchCommands(rows[rows.length - 1]!.tick);
-    this.emit();
+    if (added) {
+      this.log.sort((a, b) => a.tick - b.tick || a.seq - b.seq);
+      if (earliestLate < Infinity) this.rollback(earliestLate);
+    }
+    if (added) this.emit();
   }
 
   /** Rewind to the latest checkpoint at or before `tick` and replay to where we were. */
   private rollback(tick: number) {
     const cp = [...this.checkpoints].reverse().find((c) => c.tick <= tick);
     if (!cp) {
-      this.notice = 'command too old to replay; reload to resync';
+      // Older than any local checkpoint: start again from the server's latest snapshot, as a reload would.
+      void this.init.client.query(api.snapshots.latest, { worldId: this.init.worldId }).then((snap) => {
+        if (snap) this.resync(snap);
+        else this.notice = 'this world is gone';
+      });
       return;
     }
     const resumeAt = this.world.tick;
@@ -254,7 +261,7 @@ export class NetGame implements GameSource {
   getVersion = () => this.version;
 
   destroy() {
-    this.stopCommands?.();
+    this.commands.stop();
     this.stopSnapshots?.();
     this.listeners.clear();
   }

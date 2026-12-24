@@ -88,7 +88,10 @@ export interface Entity {
   outputBy: number;
   /** Node goods left today. */
   stock: number;
-  /** Altar progress: goods delivered so far for each of its wants. Persists across days. */
+  /**
+   * Altar progress: goods delivered so far today for each of its wants. It follows the reconciled day
+   * (ledger.ts) hop by hop, so it starts again from nothing each dawn (RULES §7).
+   */
   delivered: number[];
 }
 
@@ -140,8 +143,16 @@ export interface World {
   ledger: number[] | null;
   /** Alongside `ledger`: goods sold per player, as good index → count (what each player was credited for). */
   sales: Array<Record<number, number>> | null;
-  /** Alongside `ledger`: altar deliveries tallied per altar entity id and want. */
-  offerings: Record<number, number[]> | null;
+  /** Alongside `sales`: goods delivered to altars per player, paid with the altar bonus. */
+  altarSales: Array<Record<number, number>> | null;
+  /** Alongside `ledger`: the day phase of each altar delivery, per altar entity id and want. */
+  offerings: Record<number, number[][]> | null;
+  /** Alongside `ledger`: the day phase on which each altar got everything it wants, by altar entity id. */
+  finished: Record<number, number> | null;
+  /** Alongside `ledger`: per player, what altar rewards added to today's sales. */
+  saleBonus: number[] | null;
+  /** In the reconciled day: the sale bonus percentage that altars finished so far today give. */
+  saleBoost: number;
   /** The tick on which the last altar was filled, finishing the world; null while it runs. */
   completedAt: number | null;
 }
@@ -360,6 +371,10 @@ export function createWorld(opts: CreateWorldOptions): World {
     layoutVersion: 0,
     ledger: null,
     sales: null,
+    altarSales: null,
+    finished: null,
+    saleBonus: null,
+    saleBoost: 0,
     offerings: null,
     completedAt: null,
   };

@@ -11,9 +11,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server.mjs",
+    "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@convex-dev/auth": "^2.1.0",
     "@convex-dev/react-query": "^0.1.0",
     "@groundhog/content": "workspace:*",
     "@groundhog/sim": "workspace:*",

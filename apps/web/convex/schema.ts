@@ -3,6 +3,12 @@ import { v } from 'convex/values';
 import { storedCommand } from './validators';
 
 export default defineSchema({
+  /** A signed-in person (Convex Auth keeps their Discord account; this row is the app's own). */
+  users: defineTable({
+    /** Discord display name when the account was first used. */
+    name: v.string(),
+  }),
+
   /** A shared world. Its clock: tick = floor((now - startedAt) / hopMs). */
   worlds: defineTable({
     name: v.string(),
@@ -13,11 +19,26 @@ export default defineSchema({
     seats: v.array(v.object({ x: v.number(), y: v.number() })),
     startedAt: v.number(),
     hopMs: v.number(),
-    /** Next command sequence number. Read and bumped by every submit, so commands are totally ordered. */
-    nextSeq: v.number(),
-    /** Tick on which the last altar was filled, once the authoritative snapshot shows it. */
+    /** Tick on which the last altar was filled, once an authoritative snapshot shows it. */
     completedAt: v.optional(v.number()),
-  }),
+    /**
+     * Tick on which the last altar will fill if nothing changes, predicted by the latest snapshot by
+     * fast-forwarding (unset: not within the prediction horizon, or a later command may change it). Lets the lobby show completion without
+     * the server simulating a quiet world.
+     */
+    completesAt: v.optional(v.number()),
+    /** Run time of the one pending snapshot job, or unset when none is pending (schedule.ts). */
+    snapshotDue: v.optional(v.number()),
+    /** Last command or visit, refreshed at most hourly. Worlds quiet for WORLD_TTL_MS are deleted. */
+    lastActiveAt: v.optional(v.number()),
+    /** Who created it, when they were signed in. */
+    createdBy: v.optional(v.id('users')),
+    /** Legacy: the old shared command counter and idle flag, left on worlds created before they went. */
+    nextSeq: v.optional(v.number()),
+    snapshotsIdle: v.optional(v.boolean()),
+  })
+    .index('by_creator', ['createdBy'])
+    .index('by_last_active', ['lastActiveAt']),
 
   /** A person sitting in one of a world's seats. Identified by a random session token kept in the browser. */
   players: defineTable({
@@ -25,17 +46,23 @@ export default defineSchema({
     seat: v.number(),
     name: v.string(),
     sessionId: v.string(),
+    /** This player's next command sequence number (see SEQ_SPAN in game.ts). */
+    nextSeq: v.optional(v.number()),
   })
     .index('by_world', ['worldId', 'seat'])
     .index('by_session', ['sessionId', 'worldId']),
 
-  /** The command log: every client replays it in (tick, seq) order. */
+  /**
+   * The command log: every client replays it in (tick, seq) order, seq ordering commands within a tick.
+   * Commands older than the oldest kept snapshot are pruned.
+   */
   commands: defineTable({
     worldId: v.id('worlds'),
     seq: v.number(),
     tick: v.number(),
     cmd: storedCommand,
-  }).index('by_world_tick', ['worldId', 'tick', 'seq']),
+  })
+    .index('by_world_tick', ['worldId', 'tick', 'seq']),
 
   /** Authoritative world state at a cycle boundary, covering every command with tick < snapshot tick. */
   snapshots: defineTable({

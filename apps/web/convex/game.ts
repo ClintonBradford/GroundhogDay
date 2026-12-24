@@ -11,8 +11,40 @@ export const DEFAULT_HOP_MS = 100_000 / cycleHops;
 /** How far ahead of the server clock a command is scheduled, so clients usually receive it before it applies. */
 export const INPUT_DELAY_MS = 300;
 
-/** Authoritative snapshots are taken every this many cycles. */
-export const SNAPSHOT_EVERY_CYCLES = 5;
+/**
+ * A snapshot covers ticks up to a cycle boundary at least this long ago, so every command scheduled before
+ * that boundary has long since committed. `save` also recounts the last stretch before it, to be sure.
+ */
+export const SNAPSHOT_MARGIN_MS = 10_000;
+
+/** A world with no commands or visits for this long is deleted, finished or not (RULES §2). */
+export const WORLD_TTL_MS = 7 * 24 * 3600_000;
+
+/** How stale `lastActiveAt` may be before a command or visit refreshes it; keeps world writes rare. */
+export const ACTIVITY_RESOLUTION_MS = 3600_000;
+
+/**
+ * Order within a tick: seq = rank × SEQ_SPAN + the player's own sequence number, where rank rotates the
+ * seats' priority each tick. (tick, seq) is unique and needs no counter shared between players.
+ */
+export const SEQ_SPAN = 2 ** 40;
+
+export function seqFor(world: { seats: unknown[] }, seat: number, tick: number, playerSeq: number) {
+  const n = world.seats.length;
+  const rank = (((seat - tick) % n) + n) % n;
+  return rank * SEQ_SPAN + playerSeq;
+}
+
+/** The cycle boundary a snapshot taken at `now` runs to. */
+export function snapshotTarget(world: { startedAt: number; hopMs: number }, now: number) {
+  return Math.floor(tickAt(world, now - SNAPSHOT_MARGIN_MS) / cycleHops) * cycleHops;
+}
+
+/** When to take a snapshot so that it covers `tick`: just after the next cycle boundary is settled. */
+export function snapshotRunAt(world: { startedAt: number; hopMs: number }, tick: number) {
+  const boundary = (Math.floor(tick / cycleHops) + 1) * cycleHops;
+  return world.startedAt + boundary * world.hopMs + SNAPSHOT_MARGIN_MS + 1000;
+}
 
 export const MAX_SEATS = 4;
 

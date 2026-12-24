@@ -69,8 +69,7 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
       if (t0 instanceof HTMLInputElement && t0.type !== 'radio' && t0.type !== 'checkbox') return;
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
         e.preventDefault();
-        const cmd = game && history?.undo(game.player);
-        if (cmd) game.submit(cmd);
+        if (game && history) for (const cmd of history.undo(game.player)) game.submit(cmd);
         return;
       }
       const t = TOOLS.find((t) => t.key === e.key);
@@ -81,7 +80,7 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
         if (renderer.current?.rotateMove(delta)) return;
         const sel = selectedRef.current;
         const ent = sel !== null && game ? game.world.entities[sel] : undefined;
-        if (game && ent && ent.owner === game.player && (ent.kind === 'home' || ent.kind === 'workshop' || ent.kind === 'tower') && toolRef.current.kind === 'inspect') {
+        if (game && ent && ent.owner === game.player && (ent.kind === 'home' || ent.kind === 'workshop') && toolRef.current.kind === 'inspect') {
           game.submit({ type: 'move', player: game.player, id: ent.id, x: ent.x, y: ent.y, rot: ((ent.rot + delta) & 3) as Dir });
           return;
         }

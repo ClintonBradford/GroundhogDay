@@ -70,6 +70,17 @@ button {
   font-size: 0.85em;
 }
 
+.alert {
+  color: #b23c17;
+}
+
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  text-decoration: underline;
+}
+
 .hud-top {
   position: fixed;
   top: 10px;

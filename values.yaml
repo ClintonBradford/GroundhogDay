@@ -1,15 +1,20 @@
 # Rendered into kubernetes-apps with:
-#   kubernetes-apps/scripts/render-app.sh ../GroundhogDay/values.yaml
-# See kubernetes-apps/charts/container-deploy/VALUES.md for the full schema.
+#   kubernetes-apps/scripts/render-app.sh ../../GroundhogDay/values.yaml
+# See kubernetes-apps/charts/container-deploy/VALUES.md for the full schema, and
+# docs/DEPLOY.md here for the whole setup.
 #
 # Environments (public app). Each image is built with its environment's Convex cloud
 # deployment URL baked in (see .github/workflows/ci.yml):
-#   live  https://groundhogday.clintonbradford.com        highest release tag (1.2.3) -> Convex prod
-#   dev   https://groundhogday.dev.clintonbradford.com    :main, pinned by digest     -> Convex dev
-#   PR    https://groundhogday-<n>.pr.clintonbradford.com  :pr-<n>-<sha8>, PRs labelled "preview"
-#                                                         -> Convex preview deployment pr-<n>
+#   live  https://groundhog.clintonbradford.com        highest release tag (1.2.3) -> Convex production
+#   dev   https://groundhog.dev.clintonbradford.com    :main, pinned by digest     -> Convex dev project
+#   PR    https://groundhog-<n>.pr.clintonbradford.com  :pr-<n>-<sha8>, PRs labelled "preview"
+#                                                      -> Convex preview deployment pr-<n>
+# The hostnames are also written in ci.yml (SITE_URL and the GitHub environment URLs):
+# change both together.
 app:
-  name: groundhogday     # must equal the GitHub repo name (GitHub ignores case)
+  name: groundhogday     # must equal the GitHub repo name (GitHub ignores case); names
+                         # namespaces (groundhogday, -dev, -pr-<n>), the image and Argo CD objects
+  hostname: groundhog    # first label of every hostname
   scope: misc
   public: true
 

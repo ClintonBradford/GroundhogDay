@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_GEM } from '@groundhog/content';
-import { altarMelted, builtBy, NONE, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
+import { altarFilled, altarMelted, builtBy, NONE, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
 import { goodColour } from '#/game/palette.ts';
@@ -109,8 +109,7 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
               disabled={history.size === 0}
               title="Ctrl+Z: rebuild what was last demolished, paying for it again"
               onClick={() => {
-                const cmd = history.undo(game.player);
-                if (cmd) game.submit(cmd);
+                for (const cmd of history.undo(game.player)) game.submit(cmd);
               }}
             >
               ↶ Undo{history.size ? ` (${history.size})` : ''}
@@ -145,7 +144,7 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
 
       {w.completedAt !== null && (
         <div className="banner panel">
-          <strong>🎉 Every altar is filled!</strong>
+          <strong>🎉 Every altar was finished in one day!</strong>
           <div>
             This world is complete after {Math.floor(w.completedAt / cycle) + 1} days. You can still look around, but nothing more can be built.
           </div>
@@ -172,9 +171,16 @@ function Money({ game }: { game: GameSource }) {
   const p = w.players[game.player]!;
   const day = projectDay(w);
   const open = pinned || hover;
-  const rows = Object.entries(day.sales[game.player] ?? {})
-    .map(([g, n]) => ({ good: Number(g), n, value: w.content.values[Number(g)]! }))
-    .sort((a, b) => b.n * b.value - a.n * a.value);
+  const bonus = w.content.src.rules.altarBonusPct;
+  const rows = [
+    ...Object.entries(day.sales[game.player] ?? {}).map(([g, n]) => ({ good: Number(g), n, value: w.content.values[Number(g)]!, altar: false })),
+    ...Object.entries(day.altarSales[game.player] ?? {}).map(([g, n]) => ({
+      good: Number(g),
+      n,
+      value: Math.floor((w.content.values[Number(g)]! * (100 + bonus)) / 100),
+      altar: true,
+    })),
+  ].sort((a, b) => b.n * b.value - a.n * a.value);
   const fmt = (n: number) => n.toLocaleString();
   return (
     <div className="money-wrap" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
@@ -193,9 +199,10 @@ function Money({ game }: { game: GameSource }) {
             <table>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.good}>
+                  <tr key={`${r.altar ? 'a' : 's'}${r.good}`}>
                     <td>
                       <span className="dot" style={{ background: hex(goodColour(w.content.goodIds[r.good]!)) }} /> {w.content.src.goods[r.good]!.name}
+                      {r.altar && <span className="muted"> to altars, +{bonus}%</span>}
                     </td>
                     <td className="num">{r.n} ×</td>
                     <td className="num">{fmt(r.value)}</td>
@@ -204,6 +211,12 @@ function Money({ game }: { game: GameSource }) {
                 ))}
               </tbody>
               <tfoot>
+                {day.saleBonus[game.player]! > 0 && (
+                  <tr>
+                    <td colSpan={3}>Altar rewards on sales</td>
+                    <td className="num">{fmt(day.saleBonus[game.player]!)}</td>
+                  </tr>
+                )}
                 <tr>
                   <td colSpan={3}>Per day</td>
                   <td className="num">{fmt(day.income[game.player]!)}</td>
@@ -211,7 +224,10 @@ function Money({ game }: { game: GameSource }) {
               </tfoot>
             </table>
           )}
-          <p className="muted small">Paid out a little every few seconds. Goods made with other players' resources pay everyone involved in full.</p>
+          <p className="muted small">
+            Paid out a little every few seconds. Goods made with other players' resources pay everyone involved in full, goods an altar wants pay {bonus}% more, and a
+            finished altar's reward lasts the rest of the day.
+          </p>
         </div>
       )}
     </div>
@@ -250,43 +266,54 @@ function describe(w: World, e: SimEvent) {
       if (e.reason === 'territory_in_use') return "Couldn't take the maypole down: your roads or buildings stand on its ground";
       return `Couldn't ${e.command}: ${e.reason.replaceAll('_', ' ')}`;
     case 'altar_filled':
-      return `${w.content.buildings.get(w.entities[e.altar]!.def)!.name} is filled!`;
+      return `${w.content.buildings.get(w.entities[e.altar]!.def)!.name} has everything it wants today!`;
     case 'world_complete':
-      return 'The last altar is filled!';
+      return 'Every altar is finished today!';
   }
 }
 
-/** One line per want: good name and delivered / count. */
+/** One line per want (good name and delivered today / count), then when today's layout finishes it, and its reward. */
 function AltarWants({ w, e }: { w: World; e: Entity }) {
-  const wants = w.content.buildings.get(e.def)!.wants;
+  const def = w.content.buildings.get(e.def)!;
+  const rules = w.content.src.rules;
+  const finishedAt = projectDay(w).finished[e.id];
+  const phase = w.tick % (rules.hopsPerDay + rules.nightHops);
+  const reward = [
+    def.reward.salePct > 0 && `+${def.reward.salePct}% on every sale`,
+    def.reward.restock > 0 && `+${def.reward.restock} goods on every resource`,
+  ].filter(Boolean);
   return (
-    <ul className="wants">
-      {wants.map((want, i) => (
-        <li key={want.good} className={e.delivered[i]! >= want.count ? 'done' : ''}>
-          <span className="dot" style={{ background: hex(goodColour(want.good)) }} /> {w.content.src.goods.find((g) => g.id === want.good)!.name}{' '}
-          {e.delivered[i]}/{want.count}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="wants" title="Delivered today; it starts again at dawn">
+        {def.wants.map((want, i) => (
+          <li key={want.good} className={e.delivered[i]! >= want.count ? 'done' : ''}>
+            <span className="dot" style={{ background: hex(goodColour(want.good)) }} /> {w.content.src.goods.find((g) => g.id === want.good)!.name}{' '}
+            {e.delivered[i]}/{want.count}
+          </li>
+        ))}
+      </ul>
+      <p className="muted">
+        {finishedAt === undefined
+          ? "Today's layout won't get it everything in a day."
+          : finishedAt < phase
+            ? 'Finished today.'
+            : `Today's layout finishes it ${Math.round((100 * finishedAt) / rules.hopsPerDay)}% of the way through the day.`}
+      </p>
+      {reward.length > 0 && <p>Reward, from finishing until the day ends: {reward.join(', ')}.</p>}
+    </>
   );
 }
 
-/** Overall progress towards finishing the world: every altar filled. */
+/** Overall progress towards finishing the world: every altar finished in the same day. */
 function Altars({ w }: { w: World }) {
   const altars = w.entities.filter((e): e is Entity => e?.kind === 'altar');
   if (!altars.length) return null;
-  let got = 0;
-  let need = 0;
-  for (const e of altars)
-    w.content.buildings.get(e.def)!.wants.forEach((want, i) => {
-      got += Math.min(want.count, e.delivered[i]!);
-      need += want.count;
-    });
+  const finished = altars.filter((e) => altarFilled(w, e)).length;
   const melted = altars.filter((e) => altarMelted(w, e)).length;
   return (
-    <div className="panel" title="Deliver what every altar wants to finish the world">
+    <div className="panel" title="Finish every altar in the same day to finish the world">
       <strong>
-        🗿 {got}/{need} offerings
+        🗿 {finished}/{altars.length} altars finished today
       </strong>
       <div className="muted">
         {melted}/{altars.length} altars melted
@@ -328,7 +355,7 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
         <>
           <p>
             {altarMelted(w, e)
-              ? 'Groundhogs passing by leave anything it still wants.'
+              ? `Groundhogs passing by leave anything it still wants today, for its value +${c.src.rules.altarBonusPct}%. Get it everything within a day for its reward; it starts again each dawn.`
               : 'Frozen. Put up maypoles until their melted ground reaches it.'}
           </p>
           <AltarWants w={w} e={e} />

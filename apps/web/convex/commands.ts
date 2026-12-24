@@ -1,13 +1,62 @@
-import { ConvexError, v } from 'convex/values';
-import { MAX_REBUILD, type Command } from '@groundhog/sim';
-import { mutation, query } from './_generated/server';
-import { INPUT_DELAY_MS, tickAt } from './game';
+import { ConvexError, v, type Infer } from 'convex/values';
+import { MAX_REBUILD, onMap, type Command } from '@groundhog/sim';
+import type { Doc, Id } from './_generated/dataModel';
+import { mutation, query, type QueryCtx } from './_generated/server';
+import { ACTIVITY_RESOLUTION_MS, content, INPUT_DELAY_MS, seqFor, tickAt } from './game';
+import { needsSnapshot, scheduleSnapshot } from './schedule';
 import { commandArgs } from './validators';
+
+type ClientCommand = Infer<typeof commandArgs>;
+
+/**
+ * Structural checks on a command before it enters the log. Every client replays the log, so anything that
+ * could make the simulation misbehave (positions off the map, huge numbers, unknown or oversized names) is
+ * refused here. Whether a well-formed command succeeds (territory, space, money) is still decided by the
+ * simulation when it takes effect.
+ */
+function check(world: Doc<'worlds'>, cmd: ClientCommand) {
+  const fail = (msg: string) => {
+    throw new ConvexError(msg);
+  };
+  const tile = (x: number, y: number) => onMap(world, x, y) || fail('x and y must be a tile on the map');
+  const rot = (r: number) => [0, 1, 2, 3].includes(r) || fail('rot must be 0–3');
+  const id = (n: number) => (Number.isSafeInteger(n) && n >= 0) || fail('id must be a whole number');
+  const building = (b: string) => content.buildings.some((d) => d.id === b) || fail('unknown building');
+  const path = (p: string) => content.paths.some((d) => d.id === p) || fail('unknown path');
+  const recipe = (r: string | null) => r === null || content.recipes.some((d) => d.id === r) || fail('unknown recipe');
+  switch (cmd.type) {
+    case 'build':
+      return tile(cmd.x, cmd.y) && rot(cmd.rot) && building(cmd.building);
+    case 'move':
+      return id(cmd.id) && tile(cmd.x, cmd.y) && rot(cmd.rot);
+    case 'path':
+      return tile(cmd.x, cmd.y) && (cmd.path === null || path(cmd.path));
+    case 'demolish':
+      return id(cmd.id);
+    case 'setRecipe':
+      return id(cmd.id) && recipe(cmd.recipe);
+    case 'clear':
+      return true;
+    case 'rebuild':
+      if (cmd.items.length > MAX_REBUILD) fail(`at most ${MAX_REBUILD} items`);
+      for (const i of cmd.items) {
+        tile(i.x, i.y);
+        if (i.kind === 'path') path(i.path);
+        else rot(i.rot) && building(i.building) && recipe(i.recipe);
+      }
+      return true;
+  }
+}
 
 /**
  * Accept a command into the world's log. The server only orders and schedules it: a tick slightly in the
- * future and the next sequence number. Whether it succeeds (territory, space, money) is decided by the
- * simulation when it takes effect, identically on every client (docs/PLAN.md, Conflict resolution).
+ * future, and a seq from the player's own counter and the seats' rotating priority. Whether it succeeds
+ * (territory, space, money) is decided by the simulation when it takes effect, identically on every client
+ * (docs/PLAN.md, Conflict resolution).
+ *
+ * Only the player's own row is written on every command, so players never conflict with each other. The
+ * world row is written only to schedule a snapshot when none is pending, to drop a completion prediction the
+ * command may change, and hourly to record activity.
  */
 export const submit = mutation({
   args: { worldId: v.id('worlds'), sessionId: v.string(), cmd: commandArgs },
@@ -19,31 +68,72 @@ export const submit = mutation({
       .withIndex('by_session', (q) => q.eq('sessionId', sessionId).eq('worldId', worldId))
       .unique();
     if (!player) throw new ConvexError('Join the world first');
-    if ((cmd.type === 'build' || cmd.type === 'move') && ![0, 1, 2, 3].includes(cmd.rot)) throw new ConvexError('rot must be 0–3');
-    if (cmd.type === 'rebuild') {
-      if (cmd.items.length > MAX_REBUILD) throw new ConvexError(`at most ${MAX_REBUILD} items`);
-      if (cmd.items.some((i) => i.kind === 'building' && ![0, 1, 2, 3].includes(i.rot))) throw new ConvexError('rot must be 0–3');
-    }
+    check(world, cmd);
 
-    const tick = tickAt(world, Date.now() + INPUT_DELAY_MS) + 1;
-    const seq = world.nextSeq;
-    await ctx.db.patch('worlds', worldId, { nextSeq: seq + 1 });
+    const now = Date.now();
+    const tick = tickAt(world, now + INPUT_DELAY_MS) + 1;
+    const playerSeq = player.nextSeq ?? 0;
+    await ctx.db.patch('players', player._id, { nextSeq: playerSeq + 1 });
+    const seq = seqFor(world, player.seat, tick, playerSeq);
     const stored = { ...cmd, player: player.seat } as Command;
     await ctx.db.insert('commands', { worldId, seq, tick, cmd: stored });
+
+    // Snapshots follow activity: the first command after one schedules the next (schedule.ts).
+    const snapshotDue = needsSnapshot(world, now) ? await scheduleSnapshot(ctx, world, tick) : undefined;
+    const lastActiveAt = now - (world.lastActiveAt ?? 0) > ACTIVITY_RESOLUTION_MS ? now : undefined;
+    // The next snapshot predicts again. A command after the predicted tick is too late to change it.
+    const mayChangeCompletion = world.completesAt !== undefined && tick <= world.completesAt;
+    if (snapshotDue !== undefined || lastActiveAt !== undefined || mayChangeCompletion)
+      await ctx.db.patch('worlds', worldId, {
+        ...(snapshotDue !== undefined && { snapshotDue }),
+        ...(lastActiveAt !== undefined && { lastActiveAt }),
+        ...(mayChangeCompletion && { completesAt: undefined }),
+      });
     return { seq, tick };
   },
 });
 
+/** Most commands returned by one `after` query. A command is at most a few KB (MAX_REBUILD), so a page stays well inside the read limit. */
 export const PAGE = 256;
 
-/** Commands at or after a tick, in replay order. Clients re-subscribe from a later tick when a page fills. */
-export const fromTick = query({
-  args: { worldId: v.id('worlds'), fromTick: v.number() },
-  handler: async (ctx, { worldId, fromTick }) => {
-    const rows = await ctx.db
-      .query('commands')
-      .withIndex('by_world_tick', (q) => q.eq('worldId', worldId).gte('tick', fromTick))
-      .take(PAGE);
+/** A position in replay order: commands sort by tick, then seq. */
+export const cursor = v.object({ tick: v.number(), seq: v.number() });
+
+/**
+ * Up to `limit` commands after `after` in replay order, with ticks below `beforeTick`. Paging by (tick, seq)
+ * rather than tick alone always makes progress, however many commands share a tick.
+ */
+export async function commandsAfter(
+  ctx: QueryCtx,
+  worldId: Id<'worlds'>,
+  after: { tick: number; seq: number },
+  limit: number,
+  beforeTick = Infinity,
+) {
+  if (after.tick >= beforeTick) return [];
+  const same = await ctx.db
+    .query('commands')
+    .withIndex('by_world_tick', (q) => q.eq('worldId', worldId).eq('tick', after.tick).gt('seq', after.seq))
+    .take(limit);
+  if (same.length >= limit) return same;
+  const later = await ctx.db
+    .query('commands')
+    .withIndex('by_world_tick', (q) => {
+      const from = q.eq('worldId', worldId).gt('tick', after.tick);
+      return beforeTick === Infinity ? from : from.lt('tick', beforeTick);
+    })
+    .take(limit - same.length);
+  return [...same, ...later];
+}
+
+/**
+ * Commands after a cursor, in replay order. Start from { tick: snapshot tick, seq: -1 }; when a page fills,
+ * clients also subscribe from its last row (src/game/command-feed.ts).
+ */
+export const after = query({
+  args: { worldId: v.id('worlds'), after: cursor },
+  handler: async (ctx, { worldId, after }) => {
+    const rows = await commandsAfter(ctx, worldId, after, PAGE);
     return rows.map((r) => ({ tick: r.tick, seq: r.seq, cmd: r.cmd as Command }));
   },
 });

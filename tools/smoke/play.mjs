@@ -86,7 +86,7 @@ await click(24, 6);
 await page.waitForTimeout(300);
 const altar = await page.locator('.inspector').innerText().catch(() => '(no inspector)');
 const altarMelted = /passing by/.test(altar);
-const offerings = await page.locator('.hud-top .panel', { hasText: 'offerings' }).innerText().catch(() => '(no altar panel)');
+const offerings = await page.locator('.hud-top .panel', { hasText: 'altars finished' }).innerText().catch(() => '(no altar panel)');
 await page.screenshot({ path: `${out}/4b-altar.png` });
 
 // Demolish: drag across three ring tiles (refunded), undo, then clear everything and undo that too.

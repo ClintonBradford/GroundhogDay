@@ -26,7 +26,8 @@ import {
  *  1. income payout (every payoutHops), then dawn or dusk;
  *  2. this hop's commands, in server order;
  *  3. walkers, in id order: move; a walker that moved then drops off or picks up one good;
- *  4. workshops with complete inputs consume them; products are available from the next hop.
+ *  4. workshops with complete inputs consume them; products are available from the next hop;
+ *  5. altars catch up with the reconciled day (RULES §7).
  */
 export function step(w: World, commands: readonly Command[] = []) {
   const rules = w.content.src.rules;
@@ -53,7 +54,45 @@ export function step(w: World, commands: readonly Command[] = []) {
     moveWalkers(w);
     craft(w);
   }
+  followAltars(w, phase);
   w.tick++;
+}
+
+/**
+ * Altars in the visible world show the reconciled day's deliveries up to and including this hop, so with
+ * the layout as it stands every altar is finished on the same hop each day. One that gets everything gives
+ * its reward for the rest of the day. The world is complete once every altar is finished in the same day.
+ */
+function followAltars(w: World, phase: number) {
+  if (w.ledger) return;
+  let altars = 0;
+  let done = 0;
+  let day: ReturnType<typeof projectDay> | null = null;
+  for (const e of w.entities) {
+    if (e?.kind !== 'altar') continue;
+    altars++;
+    day ??= projectDay(w);
+    const hops = day.offerings[e.id];
+    const was = altarFilled(w, e);
+    e.delivered = e.delivered.map((_, i) => (hops ? hops[i]!.filter((h) => h <= phase).length : 0));
+    if (!altarFilled(w, e)) continue;
+    done++;
+    if (was) continue;
+    reward(w, e);
+    w.events.push({ tick: w.tick, kind: 'altar_filled', altar: e.id });
+  }
+  if (altars > 0 && done === altars && w.completedAt === null) {
+    w.completedAt = w.tick;
+    w.events.push({ tick: w.tick, kind: 'world_complete' });
+  }
+}
+
+/** An altar has everything it wants today: its reward lasts until the day ends (RULES §7). */
+function reward(w: World, e: Entity) {
+  const r = w.content.buildings.get(e.def)!.reward;
+  // Sales only pay in the reconciled day, so only there does the sale bonus count.
+  if (w.ledger) w.saleBoost += r.salePct;
+  if (r.restock > 0) for (const n of w.entities) if (n?.kind === 'node') n.stock += r.restock;
 }
 
 /** Run until `toTick`, applying scheduled commands from a log sorted by (tick, seq). */
@@ -71,9 +110,8 @@ export function advance(w: World, log: readonly Scheduled[], toTick: number) {
 const share = (day: number, from: number, to: number, cycle: number) => Math.floor((day * to) / cycle) - Math.floor((day * from) / cycle);
 
 /**
- * Pay each player, and credit each altar, the share of the reconciled day (ledger.ts) for cycle phases
- * [from, to). Payouts use the layout as it stands now, and a cycle with an unchanged layout pays exactly one
- * day's income and delivers one day's offerings.
+ * Pay each player the share of the reconciled day's income (ledger.ts) for cycle phases [from, to). Payouts
+ * use the layout as it stands now, and a cycle with an unchanged layout pays exactly one day's income.
  */
 function pay(w: World, from: number, to: number) {
   // The reconciled-day simulation itself only tallies; it never pays anyone.
@@ -85,32 +123,12 @@ function pay(w: World, from: number, to: number) {
     p.money += amount;
     p.paidToday += amount;
   }
-  let filledAny = false;
-  for (const [id, counts] of Object.entries(day.offerings)) {
-    const e = w.entities[Number(id)];
-    if (!e || e.kind !== 'altar') continue;
-    const wants = w.content.buildings.get(e.def)!.wants;
-    const wasFilled = altarFilled(w, e);
-    counts.forEach((n, i) => {
-      const before = e.delivered[i]!;
-      e.delivered[i] = Math.min(wants[i]!.count, before + share(n, from, to, cycle));
-      // A want that fills changes what the altar accepts, so it counts as a layout change.
-      if (e.delivered[i] === wants[i]!.count && before < wants[i]!.count) w.layoutVersion++;
-    });
-    if (!wasFilled && altarFilled(w, e)) {
-      w.events.push({ tick: w.tick, kind: 'altar_filled', altar: e.id });
-      filledAny = true;
-    }
-  }
-  if (filledAny && w.completedAt === null && w.entities.every((e) => e?.kind !== 'altar' || altarFilled(w, e))) {
-    w.completedAt = w.tick;
-    w.events.push({ tick: w.tick, kind: 'world_complete' });
-  }
 }
 
 /** Every day starts afresh from the built layout alone (RULES §2): nothing carries over but buildings, roads and totals. */
 function dawn(w: World) {
   w.walkers = [];
+  w.saleBoost = 0;
   for (const e of w.entities) {
     if (!e) continue;
     if (e.kind === 'node') e.stock = w.content.nodes.get(e.def)!.yield;
@@ -200,10 +218,13 @@ function interact(w: World, k: Walker) {
         // Visible sales are for show; money comes from the reconciled day (see pay).
         if (w.ledger) {
           const by = k.carryBy | bit(e.owner);
-          const value = w.content.values[k.carry]!;
+          const base = w.content.values[k.carry]!;
+          // Altars finished earlier today add their sale bonus (RULES §7).
+          const extra = Math.floor((base * w.saleBoost) / 100);
           for (let p = 0; p < w.ledger.length; p++)
             if (by & bit(p)) {
-              w.ledger[p]! += value;
+              w.ledger[p]! += base + extra;
+              if (w.saleBonus) w.saleBonus[p]! += extra;
               if (w.sales) w.sales[p]![k.carry] = (w.sales[p]![k.carry] ?? 0) + 1;
             }
         }
@@ -222,8 +243,24 @@ function interact(w: World, k: Walker) {
       if (role === 'offer') {
         const want = altarWant(w, e, k.carry);
         if (want < 0) continue;
-        // Like sales, offerings count from the reconciled day (see pay); this tallies them for it.
-        if (w.offerings) (w.offerings[e.id] ??= w.content.buildings.get(e.def)!.wants.map(() => 0))[want]!++;
+        // Like sales, offerings and their pay count from the reconciled day (see pay); this tallies them.
+        if (w.offerings && w.ledger) {
+          const phase = w.tick % cycleLength(w);
+          (w.offerings[e.id] ??= w.content.buildings.get(e.def)!.wants.map(() => []))[want]!.push(phase);
+          // The reconciled day's copy of the altar counts up, so it takes only what it wants in a day.
+          e.delivered[want]!++;
+          if (altarFilled(w, e)) {
+            if (w.finished) w.finished[e.id] = phase;
+            reward(w, e);
+          }
+          // A wanted good pays its value plus the altar bonus to everyone whose resources went into it.
+          const value = Math.floor((w.content.values[k.carry]! * (100 + w.content.src.rules.altarBonusPct)) / 100);
+          for (let p = 0; p < w.ledger.length; p++)
+            if (k.carryBy & bit(p)) {
+              w.ledger[p]! += value;
+              if (w.altarSales) w.altarSales[p]![k.carry] = (w.altarSales[p]![k.carry] ?? 0) + 1;
+            }
+        }
         k.carry = NONE;
         k.carryBy = 0;
         return;

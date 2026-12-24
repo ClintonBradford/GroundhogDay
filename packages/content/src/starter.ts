@@ -46,7 +46,8 @@ export const starterContent: ContentInput = {
     },
     // Maypoles melt the snow around them, claiming new ground. Costs are placeholders until Phase 3 balancing.
     { id: 'maypole', name: 'Maypole', kind: 'tower', w: 1, h: 1, roles: ['solid'], radius: 7, cost: { base: 4000, step: 4000 } },
-    // Altars stand frozen in the snow; melt one, then deliver what it wants. Fill every altar to finish the world.
+    // Altars stand frozen in the snow; melt one, then deliver everything it wants within a day, every day,
+    // for its reward that day. Finish every altar in the same day to finish the world. Rewards are placeholders.
     {
       id: 'frost_altar',
       name: 'Frost Altar',
@@ -59,6 +60,7 @@ export const starterContent: ContentInput = {
         { good: 'burrow_brick', count: 3 },
         { good: 'winter_feast', count: 2 },
       ],
+      reward: { salePct: 25, restock: 0 },
     },
     {
       id: 'twin_altar',
@@ -72,6 +74,7 @@ export const starterContent: ContentInput = {
         { good: 'trinket', count: 3 },
         { good: 'lantern', count: 2 },
       ],
+      reward: { salePct: 0, restock: 2 },
     },
   ],
   paths: [
@@ -93,5 +96,6 @@ export const starterContent: ContentInput = {
     payoutHops: 8,
     startingMoney: 20000,
     gemInputValue: 40,
+    altarBonusPct: 20,
   },
 };

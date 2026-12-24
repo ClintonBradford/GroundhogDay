@@ -30,6 +30,10 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly ANONYMOUS_WORLDS: "allow" | undefined;
+  readonly AUTH_DISCORD_CLIENT_ID: string;
+  readonly AUTH_DISCORD_CLIENT_SECRET: string;
+  readonly SITE_URL: string | undefined;
 };
 
 /**
