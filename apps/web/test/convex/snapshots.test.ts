@@ -3,7 +3,7 @@ import { advance, fromSnapshot, stateHash } from '@groundhog/sim';
 import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { content, cycleHops, DEFAULT_HOP_MS, snapshotRunAt, SNAPSHOT_MARGIN_MS, snapshotTarget, tickAt } from '../../convex/game';
-import { backend, newWorld, restore, type Backend } from './setup.ts';
+import { backend, newWorld, refusal, restore, type Backend } from './setup.ts';
 
 afterEach(restore);
 
@@ -128,15 +128,27 @@ describe('snapshots', () => {
 });
 
 describe('the completion prediction', () => {
-  it('is dropped by a command that could change it, and kept by one that comes too late', async () => {
+  it('is dropped by a command in time to change it', async () => {
     const t = backend();
     const worldId = await seated(t);
-    const predict = (completesAt: number) => t.run(async (ctx) => ctx.db.patch('worlds', worldId, { completesAt }));
-    await predict(1_000_000);
+    await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { completesAt: 1_000_000 }));
     await submit(t, worldId);
     expect((await world(t, worldId)).completesAt).toBeUndefined();
-    await predict(0);
-    await submit(t, worldId, 12, 11);
-    expect((await world(t, worldId)).completesAt).toBe(0);
   });
+
+  for (const field of ['completesAt', 'completedAt'] as const)
+    it(`closes the world to commands once it has passed (${field})`, async () => {
+      const t = backend();
+      const worldId = await seated(t);
+      const { tick } = await submit(t, worldId);
+      const before = await world(t, worldId);
+      const complete = (at: number) => t.run(async (ctx) => ctx.db.patch('worlds', worldId, { [field]: at }));
+      // A command on the very tick it completes still comes first, as in the simulation.
+      await complete(tick);
+      await submit(t, worldId, 12, 11);
+      await complete(tick - 1);
+      expect(await refusal(submit(t, worldId, 13, 11))).toBe('This world is complete');
+      expect(await commands(t, worldId)).toHaveLength(2);
+      expect((await world(t, worldId)).snapshotDue).toBe(before.snapshotDue);
+    });
 });

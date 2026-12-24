@@ -11,8 +11,9 @@ const app = defineApp({
     /** Origin of the web app, which Discord sign-in returns to. Defaults to the local dev server (auth.ts). */
     SITE_URL: v.optional(v.string()),
     /**
-     * `allow` lets anyone create worlds without signing in. For deployments where Discord sign-in can't
-     * work (PR previews, whose callback URL Discord doesn't know) and where browser smoke tests run.
+     * `allow` marks a test deployment: anyone can create worlds without signing in, and with a fast clock.
+     * For where Discord sign-in can't work (PR previews, whose callback URL Discord doesn't know) and where
+     * browser smoke tests run. Never set it on live.
      */
     ANONYMOUS_WORLDS: v.optional(v.literal('allow')),
   },

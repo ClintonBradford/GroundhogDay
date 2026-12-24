@@ -48,7 +48,7 @@ export async function signIn(t: Backend, name = 'Alice') {
 }
 
 /** A world made by a signed-in player, with nobody in it yet. */
-export async function newWorld(t: Backend, args: { seats?: number; hopMs?: number } = {}): Promise<Id<'worlds'>> {
+export async function newWorld(t: Backend, args: { seats?: number; listed?: boolean } = {}): Promise<Id<'worlds'>> {
   const { as } = await signIn(t);
   return await as.mutation(api.worlds.create, { name: 'Test world', seats: 2, ...args });
 }

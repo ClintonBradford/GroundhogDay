@@ -10,9 +10,9 @@ import { scheduleSnapshot } from './schedule';
 /** Commands read per query while advancing. At a few KB each at most, a page stays well inside the read limit. */
 const LOAD_PAGE = 500;
 /** `save` recounts the commands in this much real time before the snapshot tick (see SNAPSHOT_MARGIN_MS). */
-const RECHECK_MS = 15_000;
+export const RECHECK_MS = 15_000;
 /** Most commands that recount may read; a stretch busier than this is retried rather than trusted. */
-const RECHECK_LIMIT = 2000;
+export const RECHECK_LIMIT = 2000;
 /** How far ahead a snapshot predicts completion, in cycles (game days); a year of them is about 10 real hours. */
 const PREDICT_CYCLES = 365;
 /** Snapshots kept per world. Commands older than the oldest of them are pruned. */
