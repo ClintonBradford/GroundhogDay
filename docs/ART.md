@@ -29,7 +29,7 @@ The look is set out in [RULES §10](RULES.md#10-art-direction-d): a colouring bo
 ## From drawing to screen
 
 1. **Drawing.** Everything is code in `apps/web/src/game/art/`. A `Sprite` is a name, the box it needs, and a function that draws it.
-2. **Painting.** `Pictures` (`sprites.ts`) paints a sprite when it is first needed and keeps it as a texture, at 2, 4 or 6 px per px to suit the zoom. Those that nobody has wanted for a minute are thrown away. A picture takes 1–6 ms, and after the first frame, each frame spends at most 8 ms on new ones. Two things keep the others from being missed while they wait their turn:
+2. **Painting.** `Pictures` (`sprites.ts`) paints a sprite when it is first needed and keeps it as a texture, at 2, 4 or 6 px per px to suit the zoom. Those that nobody has wanted for a minute are thrown away. Painting one takes about as long as a whole frame (12–17 ms), most of it on the graphics card, so after the first frame they take turns. What would be missing goes first, for up to 8 ms a frame. A picture that is there but too coarse is replaced one a frame, and one that a similar drawing can stand in for one every three frames. Two things keep them from being missed meanwhile:
    - **Painting ahead.** Whatever the world will want within a day, such as its buildings at night, is painted when the browser has nothing better to do. `comingUp` in `scene.ts` lists it.
    - **Stand-ins.** A sprite can name another that looks much like it (`like`), to be shown for a moment instead: a groundhog standing still for one that hops, or a cart on the straight for one in a bend.
 3. **Placing.** `scene.ts` turns the world into a list of sprites and where they stand. Buildings, resources and goods in dishes are placed again when the world changes, groundhogs and carts in every frame. Whatever stands lower on the screen is drawn later.
@@ -38,9 +38,10 @@ The look is set out in [RULES §10](RULES.md#10-art-direction-d): a colouring bo
 The layers, from the page up: ground, shadows, marks (selection and hover), dusk on the ground, floors (workshop boards and altar boxes), everything standing, plans, dusk over everything, lit windows, the Zs of sleepers.
 
 **Why code, not image files:**
-- The whole collection is 39 kB to download, zipped. Saved as images it is 18 MB, for a single size and player colour.
+- The whole collection is 39 kB to download, zipped. Saved as images it is 4.1 MB as WebP or 17.8 MB as PNG, for a single size and player colour.
 - A groundhog can look 1,344 ways (looks, front or back, height in its hop, loaded or not, mood, player) and a cart 2,880. Only those that a world uses are ever painted.
 - Drawings are sharp at every zoom, and the interface shows the same ones.
+- The price is painting them: a WebP image would be ready in half a millisecond. Once a picture is there, both take equally long to show.
 
 ## Roads and rails
 
@@ -107,7 +108,15 @@ Crowded late-game worlds with every road busy, in a 1500×900 window on a comput
 | Eight players | 1 | 60 | 19 ms | 380 | 215 MB |
 | Eight players | 0.35 | 57 | 22 ms | 2,800 | 235 MB |
 
-Painting ahead takes 10–20 seconds after such a world is opened, and about a minute at the widest zoom. Until then frames are less even, at 20–50 a second. A new piece of road costs one longer frame: about 30 ms at zoom 1, and 40–50 ms at the widest zoom.
+On battery and with other programs open, zoom 1 stays at 60, and the widest zoom drops to about 40. On a processor four times slower it is 20 at zoom 1, and 15–19 while panning.
+
+What takes longer is painting. Also on battery, in the same worlds:
+
+- **Opening one** takes about 3 seconds before anything moves, because everything in view is painted for the first frame: 190 pictures with four players. A new world needs 13 and opens at once.
+- **After that** it runs at 50–60 frames a second while the rest is painted ahead, for 12–18 seconds with four players and about 40 with eight.
+- **The first pan over crowded land** runs at 50–60, with 1 sprite in 20 shown as a stand-in for a moment.
+- **Zooming in on a high-density screen** wants everything in view at a finer size. That takes two to three seconds, at about 50 frames a second.
+- **A new piece of road** costs one longer frame: about 30 ms at zoom 1, and 40–50 ms at the widest zoom.
 
 If that is ever too slow, in this order:
 

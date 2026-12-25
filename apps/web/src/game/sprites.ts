@@ -4,8 +4,15 @@ import { bake, type Sprite as Art } from './art/bake.ts';
 import type { Placed } from './scene.ts';
 import type { View } from './tiled-layer.ts';
 
-/** Time to spend painting per frame, so that play never stutters; the rest follow in the next frames. The first one takes all it needs. */
+/** Time to spend per frame on pictures that would be missing; the rest follow in the next frames. The first one takes all it needs. */
 const BUDGET_MS = 8;
+/**
+ * How many frames after the last picture the others are painted: those that are there but too coarse, and those that
+ * a similar drawing can stand in for, which hardly shows. Painting one takes about as long as a whole frame, most of
+ * it on the graphics card, where it can't be timed.
+ */
+const WAIT_COARSE = 1;
+const WAIT_SIMILAR = 3;
 /** Time that must be left before the next frame to paint another picture ahead. */
 const SPARE_MS = 8;
 /** How long to wait for such a moment before painting one anyway. */
@@ -23,6 +30,8 @@ export class Pictures {
   private clock = 0;
   private last: number | null = null;
   private left = 0;
+  /** Frames since a picture was last painted. */
+  private rested = 0;
   private swept = 0;
   /** What to paint ahead, and whether a quiet moment has been asked for to do so. */
   private coming: Iterator<Art> | null = null;
@@ -30,6 +39,7 @@ export class Pictures {
 
   startFrame(now: number) {
     this.left = this.last === null ? Infinity : BUDGET_MS;
+    this.rested++;
     this.clock += Math.min(now - (this.last ?? now), 1000);
     this.last = now;
     if (this.clock - this.swept < KEEP_MS / 4) return;
@@ -45,7 +55,12 @@ export class Pictures {
   /** A picture sharp enough for `density` screen px per px at zoom 1, the next best one until there is time for that, or null. */
   get(art: Art, density: number): Texture | null {
     const wanted = SIZES.find((s) => s >= density * 0.8) ?? SIZES[SIZES.length - 1]!;
-    return this.at(art.name, wanted) ?? (this.left > 0 ? this.paint(art, wanted) : (this.any(art.name) ?? (art.like ? this.any(art.like) : null)));
+    const picture = this.at(art.name, wanted);
+    if (picture) return picture;
+    const coarse = this.any(art.name);
+    const standIn = coarse ?? (art.like ? this.any(art.like) : null);
+    const canWait = standIn && this.left !== Infinity && this.rested < (coarse ? WAIT_COARSE : WAIT_SIMILAR);
+    return canWait || this.left <= 0 ? standIn : this.paint(art, wanted);
   }
 
   /** Paints drawings that will be wanted later, whenever the browser has nothing better to do. */
@@ -68,6 +83,7 @@ export class Pictures {
     const start = performance.now();
     const texture = new Texture({ source: new CanvasSource({ resource: bake(art, size), resolution: size, autoGenerateMipmaps: true }) });
     this.left -= performance.now() - start;
+    this.rested = 0;
     this.done.get(size)!.set(art.name, { texture, seen: this.clock });
     return texture;
   }
@@ -78,9 +94,10 @@ export class Pictures {
     return p?.texture ?? null;
   }
 
+  /** The finest there is of a picture. */
   private any(name: string) {
-    for (const size of SIZES) {
-      const texture = this.at(name, size);
+    for (let i = SIZES.length - 1; i >= 0; i--) {
+      const texture = this.at(name, SIZES[i]!);
       if (texture) return texture;
     }
     return null;
