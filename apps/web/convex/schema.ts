@@ -37,6 +37,11 @@ export default defineSchema({
     lastActiveAt: v.optional(v.number()),
     /** Who created it, when they were signed in. */
     createdBy: v.optional(v.id('users')),
+    /**
+     * Its players' names, in seat order, copied here for the lobby: a player's own row changes with every command,
+     * which would send every open lobby its lists again. Unset on worlds nobody has joined since this was added.
+     */
+    playerNames: v.optional(v.array(v.string())),
     /** Shown to everyone in the lobby. Otherwise only people given its link can find it. */
     listed: v.optional(v.boolean()),
     /** Legacy: the old shared command counter and idle flag, left on worlds created before they went. */
