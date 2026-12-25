@@ -27,9 +27,9 @@ export function checkContent(input: ContentInput): CheckedContent {
   };
   dupes('good', content.goods.map((g) => g.id));
   dupes('recipe', content.recipes.map((r) => r.id));
-  dupes('building', content.buildings.map((b) => b.id));
+  // Things on the map are known by one id, whichever they are.
+  dupes('building or node', [...content.buildings, ...content.nodes].map((d) => d.id));
   dupes('path', content.paths.map((p) => p.id));
-  dupes('node', content.nodes.map((n) => n.id));
 
   const goods = new Map(content.goods.map((g) => [g.id, g]));
   for (const g of content.goods) {

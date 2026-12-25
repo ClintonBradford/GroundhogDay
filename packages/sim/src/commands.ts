@@ -177,7 +177,7 @@ function apply(w: World, cmd: Command): CommandResult {
       if (!areaFree(w, cmd.x, cmd.y, fp.w, fp.h)) return { ok: false, reason: 'occupied' };
       if (!charge(p, def.id, escalated(def.cost.base, def.cost.step, p.owned[def.id] ?? 0)))
         return { ok: false, reason: 'insufficient_funds' };
-      const e = addEntity(w, { def: def.id, kind: def.kind, x: cmd.x, y: cmd.y, rot: cmd.rot, owner: p.id, w0: def.w, h0: def.h, roles0: def.roles });
+      const e = addEntity(w, { def: def.id, x: cmd.x, y: cmd.y, rot: cmd.rot, owner: p.id });
       // A hole built during the day puts its groundhogs out at once (RULES §2).
       if (def.kind === 'home' && isDaytime(w)) spawnWalkers(w, e);
       if (def.kind === 'tower') claim(w, p.id, cmd.x, cmd.y, def.radius);

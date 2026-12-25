@@ -76,7 +76,7 @@ export default defineSchema({
 
   /**
    * Authoritative world state at a cycle boundary, covering every command with tick < snapshot tick. The state
-   * itself is tens of KB and rarely needed, so it is a document of its own: reading a snapshot's tick and hash
+   * itself is several KB and rarely needed, so it is a document of its own: reading a snapshot's tick and hash
    * doesn't read it.
    */
   snapshots: defineTable({
@@ -88,6 +88,9 @@ export default defineSchema({
     data: v.optional(v.string()),
   }).index('by_world_tick', ['worldId', 'tick']),
 
-  /** A snapshot's state: JSON of @groundhog/sim's Snapshot. Created and deleted with its row in `snapshots`. */
+  /**
+   * A snapshot's state, as `packSnapshot` in @groundhog/sim writes it; ones from before that are a plain Snapshot's
+   * JSON. Created and deleted with its row in `snapshots`.
+   */
   snapshotData: defineTable({ data: v.string() }),
 });
