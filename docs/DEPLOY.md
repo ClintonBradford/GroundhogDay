@@ -62,6 +62,14 @@ Things to know:
 - **Functions go out before the image.** For a few minutes the old client talks to the new
   functions, so schema and function changes must accept the previous client (add fields as
   optional, keep old mutations until the next release). This applies to rollbacks too.
+- **Worlds in progress outlive a deploy,** so two things need care:
+  - Content (goods, recipes, prices and so on): a world keeps the set it started on. Don't edit a set that
+    has been released. Add another to `apps/web/convex/game.ts` and start new worlds on it.
+  - The simulation itself: raise `SIM_RULES` (`packages/sim/src/version.ts`) with any change to its
+    results. Every world then plays by the new rules from its last snapshot on, and pages open at the time
+    ask to be reloaded.
+
+  A test fails if either changes without this.
 - **Previews expire** 5 days after creation on Convex's free plan (14 on paid plans). The page
   then loads with a dead backend. Push a commit to rebuild it, empty: re-running the old job
   reuses the image tag, which nodes may already have cached.

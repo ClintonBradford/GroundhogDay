@@ -1,10 +1,10 @@
 import { v } from 'convex/values';
-import { fastForward, fromSnapshot, replay, stateHash, toSnapshot, type Command, type Scheduled } from '@groundhog/sim';
+import { fastForward, fromSnapshot, replay, SIM_RULES, stateHash, toSnapshot, type Command, type Scheduled } from '@groundhog/sim';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalAction, internalMutation, internalQuery, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { commandsAfter, cursor } from './commands';
-import { content, cycleHops, snapshotTarget } from './game';
+import { contentOf, cycleHops, snapshotTarget } from './game';
 import { scheduleSnapshot } from './schedule';
 
 /** Commands read per query while advancing. At a few KB each at most, a page stays well inside the read limit. */
@@ -54,12 +54,15 @@ export const latest = query({
   handler: async (ctx, { worldId }) => await newestWithData(ctx, worldId),
 });
 
-/** The newest snapshot's tick and hash, for clients to check their own state against. */
+/**
+ * The newest snapshot's tick and hash, for clients to check their own state against, and the simulation rules in
+ * force: an open page has others once a deploy changes them, and then its state can't be expected to match.
+ */
 export const latestHash = query({
   args: { worldId: v.id('worlds') },
   handler: async (ctx, { worldId }) => {
     const s = await newest(ctx, worldId);
-    return s && { tick: s.tick, hash: s.hash };
+    return s && { tick: s.tick, hash: s.hash, rules: SIM_RULES };
   },
 });
 
@@ -100,6 +103,7 @@ export const advance = internalAction({
       return;
     }
 
+    const content = contentOf(world);
     const w = fromSnapshot(content, JSON.parse(snapshot.data));
     const recheckFrom = Math.max(snapshot.tick, target - Math.ceil(RECHECK_MS / world.hopMs));
     let recent = 0;
@@ -124,7 +128,7 @@ export const advance = internalAction({
     let completesAt = w.completedAt;
     if (completesAt === null) {
       const ahead = fromSnapshot(content, toSnapshot(w));
-      fastForward(ahead, target + PREDICT_CYCLES * cycleHops);
+      fastForward(ahead, target + PREDICT_CYCLES * cycleHops(world));
       completesAt = ahead.completedAt;
     }
 
@@ -137,6 +141,7 @@ export const advance = internalAction({
         data: JSON.stringify(toSnapshot(w)),
         completedAt: w.completedAt,
         completesAt,
+        predictedBy: SIM_RULES,
         recheckFrom,
         recent,
       },
@@ -161,6 +166,8 @@ export const save = internalMutation({
         data: v.string(),
         completedAt: v.union(v.number(), v.null()),
         completesAt: v.union(v.number(), v.null()),
+        // Absent from an `advance` that a deploy caught halfway.
+        predictedBy: v.optional(v.number()),
         recheckFrom: v.number(),
         recent: v.number(),
       }),
@@ -210,6 +217,7 @@ export const save = internalMutation({
       ...(snapshot && {
         completedAt: snapshot.completedAt ?? undefined,
         completesAt: stands ? completesAt : undefined,
+        predictedBy: stands ? snapshot.predictedBy : undefined,
       }),
     });
   },

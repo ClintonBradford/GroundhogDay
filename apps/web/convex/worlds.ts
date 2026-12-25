@@ -1,9 +1,9 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
-import { createWorld, stateHash, toSnapshot } from '@groundhog/sim';
+import { createWorld, SIM_RULES, stateHash, toSnapshot } from '@groundhog/sim';
 import type { Doc } from './_generated/dataModel';
 import { env, mutation, query, type QueryCtx } from './_generated/server';
-import { ACTIVITY_RESOLUTION_MS, content, DEFAULT_HOP_MS, layoutFor, MAX_SEATS } from './game';
+import { ACTIVITY_RESOLUTION_MS, completionTick, contentId, contentOf, DEFAULT_HOP_MS, layoutFor, MAX_SEATS, NEW_WORLD_CONTENT } from './game';
 import { MAX_SESSION_ID, UNUSED_SEAT_MS } from './limits';
 import { insertSnapshot } from './snapshots';
 
@@ -50,7 +50,8 @@ export const create = mutation({
       throw new ConvexError('Too many new worlds just now; try again in a minute');
     const seed = Math.floor(Math.random() * 1_000_000) + 1;
     const layout = layoutFor(args.seats);
-    const world = createWorld({ content, width: layout.width, height: layout.height, seed, players: layout.seats, altars: layout.altars });
+    const content = NEW_WORLD_CONTENT;
+    const world = createWorld({ content: contentOf({ content }), width: layout.width, height: layout.height, seed, players: layout.seats, altars: layout.altars });
     const startedAt = Date.now();
     const worldId = await ctx.db.insert('worlds', {
       name,
@@ -58,6 +59,7 @@ export const create = mutation({
       width: layout.width,
       height: layout.height,
       seats: layout.seats,
+      content,
       startedAt,
       hopMs,
       lastActiveAt: startedAt,
@@ -83,7 +85,7 @@ async function summary(ctx: QueryCtx, w: Doc<'worlds'>) {
     .withIndex('by_world', (q) => q.eq('worldId', w._id))
     .take(MAX_SEATS);
   // A snapshot predicts completion, so a quiet world shows as complete without being simulated.
-  const completeTick = w.completedAt ?? w.completesAt;
+  const completeTick = completionTick(w);
   return {
     _id: w._id,
     name: w.name,
@@ -150,6 +152,9 @@ export const get = query({
       startedAt: world.startedAt,
       hopMs: world.hopMs,
       seats: world.seats,
+      content: contentId(world),
+      /** The simulation rules in force. A client with others would see a different world. */
+      rules: SIM_RULES,
       players: players.map((p) => ({ seat: p.seat, name: p.name })),
     };
   },

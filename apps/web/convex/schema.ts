@@ -17,6 +17,8 @@ export default defineSchema({
     height: v.number(),
     /** Burrow centres, one per seat. */
     seats: v.array(v.object({ x: v.number(), y: v.number() })),
+    /** Id of the content it runs on, for good (`contentOf` in game.ts); unset on worlds from before this was recorded. */
+    content: v.optional(v.string()),
     startedAt: v.number(),
     hopMs: v.number(),
     /** Tick on which the last altar was filled, once an authoritative snapshot shows it. */
@@ -27,6 +29,8 @@ export default defineSchema({
      * the server simulating a quiet world.
      */
     completesAt: v.optional(v.number()),
+    /** The SIM_RULES that predicted it: under any others it doesn't count (`completionTick` in game.ts). */
+    predictedBy: v.optional(v.number()),
     /** Run time of the one pending snapshot job, or unset when none is pending (schedule.ts). */
     snapshotDue: v.optional(v.number()),
     /** Last command or visit, refreshed at most hourly. Worlds quiet for WORLD_TTL_MS are deleted. */

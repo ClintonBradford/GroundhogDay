@@ -2,7 +2,7 @@ import { ConvexError, v, type Infer } from 'convex/values';
 import { MAX_REBUILD, onMap, type Command } from '@groundhog/sim';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
-import { ACTIVITY_RESOLUTION_MS, COMMAND_PAGE, content, INPUT_DELAY_MS, seqFor, tickAt } from './game';
+import { ACTIVITY_RESOLUTION_MS, COMMAND_PAGE, completionTick, contentOf, INPUT_DELAY_MS, seqFor, tickAt } from './game';
 import { commandCost, spend } from './limits';
 import { needsSnapshot, scheduleSnapshot } from './schedule';
 import { commandArgs } from './validators';
@@ -16,6 +16,7 @@ type ClientCommand = Infer<typeof commandArgs>;
  * simulation when it takes effect.
  */
 function check(world: Doc<'worlds'>, cmd: ClientCommand) {
+  const content = contentOf(world);
   const fail = (msg: string) => {
     throw new ConvexError(msg);
   };
@@ -79,7 +80,7 @@ export const submit = mutation({
     const tick = tickAt(world, now + INPUT_DELAY_MS) + 1;
     // The simulation ignores commands once the world is complete, so don't store them or take snapshots for
     // them. A prediction still standing at its own tick has come true: nothing arrived in time to change it.
-    const completedAt = world.completedAt ?? world.completesAt;
+    const completedAt = completionTick(world);
     if (completedAt !== undefined && tick > completedAt) throw new ConvexError('This world is complete');
     const playerSeq = player.nextSeq ?? 0;
     await ctx.db.patch('players', player._id, { nextSeq: playerSeq + 1, ...spend(player, commandCost(cmd), now) });

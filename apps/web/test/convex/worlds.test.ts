@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SIM_RULES } from '@groundhog/sim';
 import { api } from '../../convex/_generated/api';
+import { NEW_WORLD_CONTENT } from '../../convex/game';
 import { UNUSED_SEAT_MS } from '../../convex/limits';
 import { backend, newWorld, refusal, restore, signIn } from './setup.ts';
 
@@ -56,14 +58,35 @@ describe('worlds.create', () => {
   });
 });
 
+describe('the content a world runs on', () => {
+  it('is recorded when it is created, and used for everything after', async () => {
+    const t = backend();
+    const worldId = await newWorld(t);
+    await t.mutation(api.worlds.join, { worldId, sessionId: 'ann', name: 'Ann' });
+    const set = (content?: string) => t.run(async (ctx) => ctx.db.patch('worlds', worldId, { content }));
+    const used = async () => (await t.query(api.worlds.get, { worldId }))!.content;
+    const submit = () => t.mutation(api.commands.submit, { worldId, sessionId: 'ann', cmd: { type: 'clear' } });
+    expect(await t.run(async (ctx) => (await ctx.db.get('worlds', worldId))!.content)).toBe(NEW_WORLD_CONTENT);
+    expect(await used()).toBe(NEW_WORLD_CONTENT);
+    await set('elsewhere');
+    expect(await used()).toBe('elsewhere');
+    await expect(submit()).rejects.toThrow('unknown content elsewhere');
+    // Worlds from before it was recorded.
+    await set(undefined);
+    expect(await used()).toBe('starter');
+    await submit();
+  });
+});
+
 describe('what anyone can read', () => {
   it('leaves out session tokens and who created the world', async () => {
     const t = backend();
     const worldId = await newWorld(t, { listed: true });
     await t.mutation(api.worlds.join, { worldId, sessionId: 'secret-session', name: 'Ann' });
     const world = await t.query(api.worlds.get, { worldId });
-    expect(Object.keys(world!).sort()).toEqual(['hopMs', 'name', 'players', 'seats', 'startedAt']);
+    expect(Object.keys(world!).sort()).toEqual(['content', 'hopMs', 'name', 'players', 'rules', 'seats', 'startedAt']);
     expect(world!.players).toEqual([{ seat: 0, name: 'Ann' }]);
+    expect(world!.rules).toBe(SIM_RULES);
     const listed = await t.query(api.worlds.list);
     expect(listed).toHaveLength(1);
     expect(JSON.stringify([world, listed])).not.toContain('secret-session');

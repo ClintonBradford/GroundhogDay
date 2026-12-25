@@ -1,12 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { advance, fromSnapshot, stateHash } from '@groundhog/sim';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkContent, starterContent } from '@groundhog/content';
+import { advance, fromSnapshot, SIM_RULES, stateHash } from '@groundhog/sim';
 import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
-import { content, cycleHops, DEFAULT_HOP_MS, snapshotRunAt, SNAPSHOT_MARGIN_MS, snapshotTarget, tickAt } from '../../convex/game';
+import { CONTENT, contentOf, cycleHops as cycleHopsOf, DEFAULT_HOP_MS, NEW_WORLD_CONTENT, snapshotRunAt, SNAPSHOT_MARGIN_MS, snapshotTarget, tickAt } from '../../convex/game';
 import { backend, newWorld, refusal, restore, type Backend } from './setup.ts';
 
 afterEach(restore);
 
+const content = contentOf({ content: NEW_WORLD_CONTENT });
+const cycleHops = cycleHopsOf({ content: NEW_WORLD_CONTENT });
 const CYCLE_MS = cycleHops * DEFAULT_HOP_MS;
 const path = (x = 11, y = 11) => ({ type: 'path' as const, x, y, path: 'dirt' });
 
@@ -71,7 +74,7 @@ describe('snapshots', () => {
     expect(latest).toMatchObject({ tick: cycleHops, hash: taken!.hash });
     expect(stateHash(fromSnapshot(content, JSON.parse(latest.data)))).toBe(latest.hash);
     // What clients stay subscribed to leaves the state out.
-    expect(await t.query(api.snapshots.latestHash, { worldId })).toEqual({ tick: cycleHops, hash: taken!.hash });
+    expect(await t.query(api.snapshots.latestHash, { worldId })).toEqual({ tick: cycleHops, hash: taken!.hash, rules: SIM_RULES });
 
     expect((await world(t, worldId)).snapshotDue).toBeUndefined();
     await pass(t, 3 * CYCLE_MS);
@@ -133,7 +136,7 @@ describe('snapshots', () => {
       await ctx.db.replace('snapshots', s!._id, { worldId, ...start });
     });
     expect(await t.query(api.snapshots.latest, { worldId })).toEqual(start);
-    expect(await t.query(api.snapshots.latestHash, { worldId })).toEqual({ tick: 0, hash: start.hash });
+    expect(await t.query(api.snapshots.latestHash, { worldId })).toEqual({ tick: 0, hash: start.hash, rules: SIM_RULES });
     for (let day = 0; day < 3; day++) {
       await submit(t, worldId, 5 + day, 11);
       await pass(t, CYCLE_MS + SNAPSHOT_MARGIN_MS + 1000);
@@ -154,6 +157,35 @@ describe('snapshots', () => {
   });
 });
 
+describe('a world on other content than new worlds get', () => {
+  const short = checkContent({
+    ...starterContent,
+    paths: [...starterContent.paths, { id: 'plank', name: 'Plank', hops: 1, cost: { base: 1, step: 0 } }],
+    rules: { ...starterContent.rules, hopsPerDay: 60 },
+  });
+  const cycle = 60 + starterContent.rules.nightHops;
+  beforeEach(() => void (CONTENT.short = short));
+  afterEach(() => void delete CONTENT.short);
+
+  it('checks commands and simulates with its own', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    const plank = () => t.mutation(api.commands.submit, { worldId, sessionId: 'ann', cmd: { ...path(), path: 'plank' } });
+    expect(await refusal(plank())).toBe('unknown path');
+    // The state at the very start is the same under both.
+    await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { content: 'short' }));
+    const start = (await t.query(api.snapshots.latest, { worldId }))!;
+    await plank();
+    await pass(t, cycle * DEFAULT_HOP_MS + SNAPSHOT_MARGIN_MS + 1000);
+    const taken = (await t.query(api.snapshots.latest, { worldId }))!;
+    expect(taken.tick).toBe(cycle);
+    const replayed = fromSnapshot(short, JSON.parse(start.data));
+    advance(replayed, await t.query(api.commands.after, { worldId, after: { tick: 0, seq: -1 } }), cycle);
+    expect(replayed.path.filter((p) => p > 0)).toHaveLength(1);
+    expect(taken.hash).toBe(stateHash(replayed));
+  });
+});
+
 describe('the completion prediction', () => {
   it('is dropped by a command in time to change it', async () => {
     const t = backend();
@@ -161,6 +193,43 @@ describe('the completion prediction', () => {
     await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { completesAt: 1_000_000 }));
     await submit(t, worldId);
     expect((await world(t, worldId)).completesAt).toBeUndefined();
+  });
+
+  it('is stored with the rules it was made under', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    await submit(t, worldId);
+    const due = (await world(t, worldId)).snapshotDue!;
+    const { data } = (await t.query(api.snapshots.latest, { worldId }))!;
+    const snapshot = { tick: cycleHops, hash: 1, data, completedAt: null, completesAt: 5 * cycleHops, predictedBy: 7, recheckFrom: cycleHops, recent: 0 };
+    await t.mutation(internal.snapshots.save, { worldId, due, snapshot });
+    expect(await world(t, worldId)).toMatchObject({ completesAt: 5 * cycleHops, predictedBy: 7 });
+  });
+
+  it('is marked with the rules in force when a snapshot is taken', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    // As if the last altar had been filled: a world's completion is then its own prediction.
+    await t.run(async (ctx) => {
+      const s = (await ctx.db.query('snapshotData').first())!;
+      await ctx.db.patch('snapshotData', s._id, { data: JSON.stringify({ ...JSON.parse(s.data), completedAt: 0 }) });
+    });
+    await submit(t, worldId);
+    await pass(t, CYCLE_MS + SNAPSHOT_MARGIN_MS + 1000);
+    expect(await world(t, worldId)).toMatchObject({ completedAt: 0, completesAt: 0, predictedBy: SIM_RULES });
+  });
+
+  it('counts for nothing once the simulation rules have changed', async () => {
+    const t = backend();
+    const worldId = await seated(t);
+    const { tick } = await submit(t, worldId);
+    await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { completesAt: tick - 1, predictedBy: SIM_RULES + 1, listed: true }));
+    expect((await t.query(api.worlds.list, {}))[0]!.completeAt).toBeNull();
+    await submit(t, worldId, 12, 11);
+    expect((await world(t, worldId)).completesAt).toBeUndefined();
+    // Completion that a snapshot has recorded stands whatever the rules.
+    await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { completedAt: tick - 1, predictedBy: SIM_RULES + 1 }));
+    expect(await refusal(submit(t, worldId, 13, 11))).toBe('This world is complete');
   });
 
   for (const field of ['completesAt', 'completedAt'] as const)

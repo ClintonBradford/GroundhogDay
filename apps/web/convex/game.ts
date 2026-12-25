@@ -1,12 +1,38 @@
-import { checkContent, starterContent } from '@groundhog/content';
+import { checkContent, starterContent, type CheckedContent } from '@groundhog/content';
+import { SIM_RULES } from '@groundhog/sim';
 
-/** Content shared by the server and every client. Worlds will record a content version once there is more than one. */
-export const content = checkContent(starterContent);
+/**
+ * Every set of content that worlds run on, by id. A world keeps the one it started on, because its snapshots
+ * and commands only make sense with it. So don't edit a set that has been released: add another, and start new
+ * worlds on that (test/content.test.ts).
+ */
+export const CONTENT: Record<string, CheckedContent> = { starter: checkContent(starterContent) };
+/** The content new worlds start on. */
+export const NEW_WORLD_CONTENT = 'starter';
+/** The content of worlds from before they recorded it. */
+const FIRST_CONTENT = 'starter';
 
-export const cycleHops = content.rules.hopsPerDay + content.rules.nightHops;
+/** The parts of a world's row that say what rules it runs by. */
+type RunsOn = { content?: string };
+
+export const contentId = (world: RunsOn) => world.content ?? FIRST_CONTENT;
+
+export function contentOf(world: RunsOn): CheckedContent {
+  const content = CONTENT[contentId(world)];
+  if (!content) throw new Error(`unknown content ${contentId(world)}`);
+  return content;
+}
+
+/** Hops in one day and night. */
+export function cycleHops(world: RunsOn) {
+  const { hopsPerDay, nightHops } = contentOf(world).rules;
+  return hopsPerDay + nightHops;
+}
 
 /** Real time for one day+night cycle at normal speed (RULES §2: about 100 s). */
-export const DEFAULT_HOP_MS = 100_000 / cycleHops;
+const CYCLE_MS = 100_000;
+/** Normal speed for a new world. */
+export const DEFAULT_HOP_MS = CYCLE_MS / cycleHops({ content: NEW_WORLD_CONTENT });
 
 /** How far ahead of the server clock a command is scheduled, so clients usually receive it before it applies. */
 export const INPUT_DELAY_MS = 300;
@@ -36,14 +62,24 @@ export function seqFor(world: { seats: unknown[] }, seat: number, tick: number, 
 }
 
 /** The cycle boundary a snapshot taken at `now` runs to. */
-export function snapshotTarget(world: { startedAt: number; hopMs: number }, now: number) {
-  return Math.floor(tickAt(world, now - SNAPSHOT_MARGIN_MS) / cycleHops) * cycleHops;
+export function snapshotTarget(world: RunsOn & { startedAt: number; hopMs: number }, now: number) {
+  const cycle = cycleHops(world);
+  return Math.floor(tickAt(world, now - SNAPSHOT_MARGIN_MS) / cycle) * cycle;
 }
 
 /** When to take a snapshot so that it covers `tick`: just after the next cycle boundary is settled. */
-export function snapshotRunAt(world: { startedAt: number; hopMs: number }, tick: number) {
-  const boundary = (Math.floor(tick / cycleHops) + 1) * cycleHops;
+export function snapshotRunAt(world: RunsOn & { startedAt: number; hopMs: number }, tick: number) {
+  const cycle = cycleHops(world);
+  const boundary = (Math.floor(tick / cycle) + 1) * cycle;
   return world.startedAt + boundary * world.hopMs + SNAPSHOT_MARGIN_MS + 1000;
+}
+
+/**
+ * The tick on which a world was completed, or will be if nothing changes; undefined if that isn't known. A
+ * prediction made under other simulation rules no longer says anything. (Those not marked are from version 1.)
+ */
+export function completionTick(world: { completedAt?: number; completesAt?: number; predictedBy?: number }) {
+  return world.completedAt ?? ((world.predictedBy ?? 1) === SIM_RULES ? world.completesAt : undefined);
 }
 
 /** Most commands `commands.after` returns at once. At a few KB each at most, a page stays well inside the read limit. */

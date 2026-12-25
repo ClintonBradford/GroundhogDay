@@ -1,5 +1,6 @@
-import { checkContent, starterContent, type CheckedContent } from '@groundhog/content';
+import type { CheckedContent } from '@groundhog/content';
 import { createWorld, cycleLength, step, type Command, type Scheduled, type World } from '@groundhog/sim';
+import { contentOf, NEW_WORLD_CONTENT } from '../../convex/game';
 import type { GameSource } from './source.ts';
 
 /** Real time for one in-game day plus night (RULES §2: about 100 s). */
@@ -29,7 +30,7 @@ export class LocalGame implements GameSource {
   private listeners = new Set<() => void>();
 
   constructor(seed = Date.now() % 100000) {
-    this.content = checkContent(starterContent);
+    this.content = contentOf({ content: NEW_WORLD_CONTENT });
     // One altar 18 tiles north of the burrow: two maypoles' worth of melting away.
     this.world = createWorld({
       content: this.content,
