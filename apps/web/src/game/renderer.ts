@@ -1,64 +1,22 @@
 import { Application, Container, Graphics, type FederatedPointerEvent } from 'pixi.js';
-import {
-  altarFilled,
-  altarMelted,
-  builtAt,
-  footprint,
-  NONE,
-  phaseOf,
-  tileIndex,
-  torusDelta,
-  wrapX,
-  wrapY,
-  type Command,
-  type Dir,
-  type Entity,
-  type World,
-} from '@groundhog/sim';
-import { centre, TH, toTile, TW, vertex } from './iso.ts';
+import { builtAt, footprint, isDaytime, NONE, phaseOf, tileIndex, wrapX, wrapY, type Command, type Dir, type World } from '@groundhog/sim';
+import { mix } from './art/brush.ts';
+import { rect } from './art/shapes.ts';
+import { toTile, vertex } from './iso.ts';
+import { drawPathTile, Ground } from './ground.ts';
 import type { DemolishHistory } from './history.ts';
 import type { GameSource } from './source.ts';
-import { colours, goodColour, INK, nodeColours } from './palette.ts';
+import { colours, INK, PAPER } from './palette.ts';
+import { traceRoutes, type Routes } from './routes.ts';
+import { buildScene, comingUp, previewBuilding, Walkers, type Placed, type Scene } from './scene.ts';
+import { KEEP_MS, Pictures, SpriteLayer } from './sprites.ts';
+import { copiesIn, TiledLayer, type View } from './tiled-layer.ts';
 import type { Tool } from './tools.ts';
-
-interface WalkerAnim {
-  fx: number;
-  fy: number;
-  tx: number;
-  ty: number;
-  start: number;
-  dur: number;
-}
 
 export interface RendererCallbacks {
   onSelect: (entityId: number | null) => void;
   /** The entity under the pointer and the pointer's screen position, or null when over nothing. */
   onHover?: (hover: { id: number; x: number; y: number } | null) => void;
-}
-
-/**
- * One drawing layer of a toroidal world. Everything is drawn once, in world coordinates from 0 to the map
- * size (footprints may run past the far edge), into `g`; the layer shows that drawing as a grid of copies
- * shifted by whole map periods, enough to cover the view. Copies share one GraphicsContext, so a copy
- * costs nothing to redraw, and anything straddling an edge appears whole on both sides.
- */
-class TiledLayer {
-  readonly g = new Graphics();
-  readonly view = new Container();
-  private copies: Graphics[] = [];
-
-  /** Show copies for map periods i0..i1 (along x) and j0..j1 (along y) of a width × height map. */
-  layout(width: number, height: number, i0: number, i1: number, j0: number, j1: number) {
-    const n = (i1 - i0 + 1) * (j1 - j0 + 1);
-    while (this.copies.length < n) this.copies.push(this.view.addChild(new Graphics({ context: this.g.context })));
-    while (this.copies.length > n) this.copies.pop()!.destroy();
-    let k = 0;
-    for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++) {
-        const o = vertex(i * width, j * height);
-        this.copies[k++]!.position.set(o.x, o.y);
-      }
-  }
 }
 
 /** Draws the world with Pixi and turns pointer input into commands for the current tool. */
@@ -70,20 +28,32 @@ export class Renderer {
   selected: number | null = null;
 
   private camera = new Container();
-  private groundLayer = new TiledLayer();
-  private entitiesLayer = new TiledLayer();
-  private walkersLayer = new TiledLayer();
-  private ghostsLayer = new TiledLayer();
-  private ground = this.groundLayer.g;
-  private entities = this.entitiesLayer.g;
-  private walkers = this.walkersLayer.g;
-  private ghosts = this.ghostsLayer.g;
-  private night = new Graphics();
+  // On the ground, from the page up.
+  private ground: Ground;
+  private shadows = new SpriteLayer();
+  private marks = new TiledLayer();
+  private groundDusk = new Graphics({ blendMode: 'multiply' });
+  // Standing on it.
+  private floors = new SpriteLayer();
+  private standing = new SpriteLayer();
+  private plans = new TiledLayer();
+  private ghosts = new SpriteLayer();
+  // Over the dark.
+  private dusk = new Graphics({ blendMode: 'multiply' });
+  private lights = new SpriteLayer();
+  private dreams = new SpriteLayer();
+
+  private pictures = new Pictures();
+  private lookedAhead = -Infinity;
+  private scene: Scene | null = null;
+  private routes: Routes | null = null;
+  private walkers = new Walkers();
   private hover: { x: number; y: number } | null = null;
   private drawnWorld: World | null = null;
   private drawnLayout = -1;
   private drawnVersion = -1;
-  private anims = new Map<number, WalkerAnim>();
+  /** The last tile of road planned, and how it would join up. */
+  private planned: { key: string; w: World; ways: number } | null = null;
   private pan: { x: number; y: number } | null = null;
   private painting = false;
   /**
@@ -98,11 +68,13 @@ export class Renderer {
     private app: Application,
     private game: GameSource,
     private cb: RendererCallbacks,
-  ) {}
+  ) {
+    this.ground = new Ground(game.world);
+  }
 
   static async create(el: HTMLElement, game: GameSource, cb: RendererCallbacks) {
     const app = new Application();
-    await app.init({ resizeTo: el, background: colours.sky, antialias: true, autoDensity: true, resolution: window.devicePixelRatio });
+    await app.init({ resizeTo: el, background: PAPER, antialias: true, autoDensity: true, resolution: window.devicePixelRatio });
     el.appendChild(app.canvas);
     const r = new Renderer(app, game, cb);
     r.setup();
@@ -111,12 +83,18 @@ export class Renderer {
 
   private setup() {
     const { app, camera } = this;
-    camera.addChild(this.groundLayer.view, this.entitiesLayer.view, this.ghostsLayer.view, this.walkersLayer.view);
-    app.stage.addChild(camera, this.night);
+    this.lights.view.blendMode = 'add';
+    for (const layer of [
+      this.ground, this.shadows, this.marks, this.groundDusk,
+      this.floors, this.standing, this.plans, this.ghosts, this.dusk, this.lights, this.dreams,
+    ]) camera.addChild(layer instanceof Graphics ? layer : layer.view);
+    // The stage takes all input: don't search every sprite for a listener whenever the pointer moves.
+    camera.eventMode = 'none';
+    app.stage.addChild(camera);
     // Start centred on the player's own burrow.
     const w = this.game.world;
     const burrow = w.entities.find((e) => e?.kind === 'burrow' && e.owner === this.game.player);
-    const home = burrow ? centre(burrow.x + burrow.w / 2 - 0.5, burrow.y + burrow.h / 2 - 0.5) : centre(w.width / 2, w.height / 2);
+    const home = burrow ? vertex(burrow.x + burrow.w / 2, burrow.y + burrow.h / 2) : vertex(w.width / 2, w.height / 2);
     camera.position.set(app.screen.width / 2 - home.x, app.screen.height / 2 - home.y);
 
     app.stage.eventMode = 'static';
@@ -136,15 +114,19 @@ export class Renderer {
     app.canvas.addEventListener('dragstart', (e) => e.preventDefault());
     app.canvas.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
 
+    // Paintings made on the graphics card are gone if it is reset.
+    app.renderer.runners.contextChange.add({ contextChange: () => this.ground.forget() });
+
     app.ticker.add(() => this.frame());
   }
 
   select(id: number | null) {
     this.selected = id;
-    this.drawnVersion = -1;
   }
 
   destroy() {
+    this.pictures.destroy();
+    this.ground.forget();
     this.app.destroy(true, { children: true });
   }
 
@@ -297,331 +279,148 @@ export class Renderer {
 
   private frame() {
     const now = performance.now();
-    this.game.update(now);
-    const w = this.game.world;
+    const { game } = this;
+    game.update(now);
+    const w = game.world;
+    const night = !isDaytime(w);
     // A networked game can swap in a new world object (rollback or resync), so check identity too.
-    if (this.drawnWorld !== w || this.drawnLayout !== w.layoutVersion) {
-      this.drawGround(w);
+    const rebuilt = this.drawnWorld !== w || this.drawnLayout !== w.layoutVersion;
+    if (!this.scene || rebuilt || this.drawnVersion !== game.getVersion()) {
+      this.scene = buildScene(w, night);
+      this.drawnVersion = game.getVersion();
+    }
+    if (rebuilt) {
+      this.routes = traceRoutes(w);
+      this.ground.update(w, this.routes, this.scene.shadows);
       this.drawnLayout = w.layoutVersion;
-      this.drawnVersion = -1;
       this.drawnWorld = w;
     }
-    if (this.drawnVersion !== this.game.getVersion()) {
-      this.drawEntities(w);
-      this.drawnVersion = this.game.getVersion();
+    const hogs = this.walkers.place(w, this.routes!.ways, { now, lastHopAt: game.lastHopAt, hopMs: game.hopMs / Math.max(game.speed, 0.0001), paused: game.speed === 0 });
+    const plans = this.drawPlans(w);
+    this.drawMarks(w);
+
+    const view = this.wrapView(w);
+    this.ground.show(view, this.app.renderer, now);
+    for (const layer of [this.marks, this.plans]) layer.layout(view);
+    this.drawDusk(w, view);
+    // The most important first, in case there is no time to paint them all in this frame.
+    const { pictures, scene } = this;
+    pictures.startFrame(now);
+    this.floors.show(scene.floors, view, pictures);
+    this.standing.show([...scene.standing, ...hogs.standing], view, pictures);
+    this.shadows.show(hogs.shadows, view, pictures);
+    this.ghosts.show(plans, view, pictures);
+    this.lights.show(scene.lights, view, pictures);
+    this.dreams.show(scene.dreams, view, pictures);
+    // Now and then again though nothing has changed, so that no picture this world needs is thrown away.
+    if (rebuilt || now - this.lookedAhead > KEEP_MS / 2) {
+      pictures.paintAhead(comingUp(w, night));
+      this.lookedAhead = now;
     }
-    this.drawWalkers(w, now);
-    this.drawGhosts(w);
-    this.drawNight(w);
-    this.wrapView(w);
   }
 
   /**
    * Keep the camera over the base copy of the map (shifting it by whole periods, which looks the same),
-   * then lay out enough copies of every layer to fill the screen.
+   * then work out what is in view and which copies of the map fill it.
    */
-  private wrapView(w: World) {
+  private wrapView(w: World): View {
     const { camera, app } = this;
     const s = camera.scale.x;
-    const local = (sx: number, sy: number) => toTile((sx - camera.x) / s, (sy - camera.y) / s);
-    const mid = local(app.screen.width / 2, app.screen.height / 2);
+    const local = (sx: number, sy: number) => ({ x: (sx - camera.x) / s, y: (sy - camera.y) / s });
+    const middle = local(app.screen.width / 2, app.screen.height / 2);
+    const mid = toTile(middle.x, middle.y);
     const kx = Math.floor(mid.x / w.width);
     const ky = Math.floor(mid.y / w.height);
     if (kx || ky) {
       const o = vertex(kx * w.width, ky * w.height);
       camera.position.set(camera.x + o.x * s, camera.y + o.y * s);
     }
-    const corners = [local(0, 0), local(app.screen.width, 0), local(0, app.screen.height), local(app.screen.width, app.screen.height)];
-    const xs = corners.map((c) => c.x);
-    const ys = corners.map((c) => c.y);
-    // Margins cover footprints that run past the far edge and things drawn upwards (buildings, hogs).
-    const i0 = Math.floor((Math.min(...xs) - 6) / w.width);
-    const i1 = Math.floor((Math.max(...xs) + 6) / w.width);
-    const j0 = Math.floor((Math.min(...ys) - 6) / w.height);
-    const j1 = Math.floor((Math.max(...ys) + 6) / w.height);
-    for (const layer of [this.groundLayer, this.entitiesLayer, this.ghostsLayer, this.walkersLayer]) layer.layout(w.width, w.height, i0, i1, j0, j1);
+    const { x: left, y: top } = local(0, 0);
+    const { x: right, y: bottom } = local(app.screen.width, app.screen.height);
+    const sight = { left, top, right, bottom };
+    return { ...sight, copies: copiesIn(w, sight), density: s * app.renderer.resolution };
   }
 
-  private diamond(g: Graphics, x: number, y: number, inset = 0) {
-    const c = centre(x, y);
-    const hw = TW / 2 - inset * 2;
-    const hh = TH / 2 - inset;
-    return g.poly([c.x, c.y - hh, c.x + hw, c.y, c.x, c.y + hh, c.x - hw, c.y]);
+  /** The tiles' outline, grown by `by` tiles all round, with rounded corners. */
+  private outline(g: Graphics, x: number, y: number, ww = 1, hh = 1, by = 0) {
+    return g.poly(rect(x - by, y - by, ww + by * 2, hh + by * 2, 0.14 + Math.max(0, by)).pts.flatMap(([u, v]) => { const p = vertex(u, v); return [p.x, p.y]; }));
   }
 
-  private drawGround(w: World) {
-    const g = this.ground.clear();
-    for (let y = 0; y < w.height; y++)
-      for (let x = 0; x < w.width; x++) {
-        const i = tileIndex(w, x, y);
-        const owned = w.owner[i] !== NONE;
-        this.diamond(g, x, y)
-          .fill(owned ? ((x + y) % 2 ? colours.grass : colours.grassAlt) : colours.snow)
-          .stroke({ width: 1, color: owned ? colours.grassEdge : colours.snowEdge, alpha: 0.5 });
-        const p = w.path[i]!;
-        if (p) {
-          const def = w.content.paths[p - 1]!;
-          this.diamond(g, x, y, 4).fill(def.id === 'dirt' ? colours.dirt : colours.flagstone);
-          if (def.id === 'flagstone') this.diamond(g, x, y, 10).stroke({ width: 1, color: 0x7b776f, alpha: 0.6 });
-        }
-      }
-  }
-
-  /** An extruded box over a footprint; returns the top-face offset. */
-  private box(g: Graphics, x: number, y: number, ww: number, hh: number, height: number, side: number, top: number) {
-    const t = vertex(x, y);
-    const r = vertex(x + ww, y);
-    const b = vertex(x + ww, y + hh);
-    const l = vertex(x, y + hh);
-    const ink = { width: 2, color: INK, join: 'round' as const };
-    g.poly([l.x, l.y, b.x, b.y, b.x, b.y - height, l.x, l.y - height]).fill(shade(side, 0.8)).stroke(ink);
-    g.poly([b.x, b.y, r.x, r.y, r.x, r.y - height, b.x, b.y - height]).fill(side).stroke(ink);
-    g.poly([t.x, t.y - height, r.x, r.y - height, b.x, b.y - height, l.x, l.y - height]).fill(top).stroke(ink);
-  }
-
-  private drawEntities(w: World) {
-    const g = this.entities.clear();
-    const list = w.entities.filter((e): e is Entity => !!e);
-    list.sort((a, b) => a.x + a.w + a.y + a.h - (b.x + b.w + b.y + b.h));
-    for (const e of list) {
-      const selected = e.id === this.selected;
-      switch (e.kind) {
-        case 'burrow': {
-          this.box(g, e.x, e.y, e.w, e.h, 14, colours.burrow, colours.burrowTop);
-          const c = centre(e.x + e.w / 2 - 0.5, e.y + e.h / 2 - 0.5);
-          g.ellipse(c.x, c.y - 14, 14, 7).fill(0x3e2723).stroke({ width: 2, color: INK });
-          break;
-        }
-        case 'home': {
-          const c = centre(e.x, e.y);
-          g.ellipse(c.x, c.y, 22, 11).fill(colours.home).stroke({ width: 2, color: INK });
-          g.ellipse(c.x, c.y - 2, 12, 6).fill(0x2b1b14);
-          // A notch towards the exit.
-          const d = [[0, -1], [1, 0], [0, 1], [-1, 0]][e.rot]!;
-          const ex = centre(e.x + d[0]! * 0.45, e.y + d[1]! * 0.45);
-          g.circle(ex.x, ex.y, 3).fill(0xffe082);
-          break;
-        }
-        case 'workshop': {
-          const H = 12;
-          this.box(g, e.x, e.y, e.w, e.h, H, colours.workshop, colours.workshopTop);
-          let slot = 0;
-          for (let ty = 0; ty < e.h; ty++)
-            for (let tx = 0; tx < e.w; tx++) {
-              const role = e.roles[ty * e.w + tx];
-              const c = centre(e.x + tx, e.y + ty);
-              if (role === 'in') {
-                const good = e.slots[slot++]!;
-                g.ellipse(c.x, c.y - H, 12, 6).fill(0xb08d57);
-                if (good !== NONE) g.circle(c.x, c.y - H - 4, 6).fill(goodColour(w.content.goodIds[good]!));
-              } else if (role === 'out') {
-                g.ellipse(c.x, c.y - H, 13, 6.5).fill(0x6d4c41);
-                if (e.output !== NONE) g.circle(c.x, c.y - H - 5, 8).fill(goodColour(w.content.goodIds[e.output]!)).stroke({ width: 2, color: 0xffffff });
-              }
-            }
-          if (!e.recipe) {
-            const c = centre(e.x + e.w / 2 - 0.5, e.y + e.h / 2 - 0.5);
-            g.circle(c.x, c.y - H - 16, 6).fill(0xff7043);
-          }
-          break;
-        }
-        case 'tower':
-          this.drawMaypole(g, e);
-          break;
-        case 'altar':
-          this.drawAltar(g, w, e);
-          break;
-        case 'node':
-          this.drawNode(g, e, w.owner[tileIndex(w, e.x, e.y)] === NONE);
-          break;
-      }
-      if (selected) {
-        const t = vertex(e.x, e.y);
-        const r = vertex(e.x + e.w, e.y);
-        const b = vertex(e.x + e.w, e.y + e.h);
-        const l = vertex(e.x, e.y + e.h);
-        g.poly([t.x, t.y, r.x, r.y, b.x, b.y, l.x, l.y]).stroke({ width: 3, color: 0xffeb3b });
-      }
+  /** What lies on the ground under everything: a ring around the selected thing, and the tile under the pointer. */
+  private drawMarks(w: World) {
+    const g = this.marks.g.clear();
+    const e = this.selected === null ? undefined : w.entities[this.selected];
+    if (e) {
+      this.outline(g, e.x, e.y, e.w, e.h, 0.12).stroke({ width: 7.4, color: INK });
+      this.outline(g, e.x, e.y, e.w, e.h, 0.12).stroke({ width: 4, color: colours.selected });
     }
+    if (this.hover && !this.moving?.changed && this.tool.kind === 'inspect') this.outline(g, this.hover.x, this.hover.y, 1, 1, -0.04).stroke({ width: 2, color: INK, alpha: 0.55 });
   }
 
-  /** A maypole: a striped pole with a flower crown and ribbons streaming down. */
-  private drawMaypole(g: Graphics, e: Entity) {
-    const c = centre(e.x, e.y);
-    const ink = { width: 2, color: INK };
-    g.ellipse(c.x, c.y, 14, 7).fill({ color: 0x000000, alpha: 0.15 });
-    const top = c.y - 58;
-    colours.ribbons.forEach((col, i) => {
-      const dx = (i - 1) * 16;
-      g.moveTo(c.x, top + 4)
-        .quadraticCurveTo(c.x + dx * 0.6, top + 20, c.x + dx, c.y - 6)
-        .stroke({ width: 3, color: col, cap: 'round' });
-    });
-    g.roundRect(c.x - 3, top, 6, c.y - top, 2).fill(colours.pole).stroke(ink);
-    for (let y = top + 10; y < c.y - 4; y += 12) g.moveTo(c.x - 3, y).lineTo(c.x + 3, y - 5).stroke({ width: 2, color: colours.ribbons[0]! });
-    g.circle(c.x, top - 2, 7).fill(0x81c784).stroke(ink);
-    for (const [dx, dy, col] of [[-5, -2, 0xffffff], [4, -5, 0xffd54f], [3, 2, 0xf06292]] as const) g.circle(c.x + dx, top - 2 + dy, 2.2).fill(col);
-  }
-
-  /** An altar: a low stone dais with a standing stone. Frozen ones are iced over; filled ones glow. */
-  private drawAltar(g: Graphics, w: World, e: Entity) {
-    const melted = altarMelted(w, e);
-    const filled = altarFilled(w, e);
-    this.box(g, e.x, e.y, e.w, e.h, 8, colours.altar, colours.altarTop);
-    const cx = e.x + (e.w >> 1);
-    const cy = e.y + (e.h >> 1);
-    this.box(g, cx + 0.15, cy + 0.15, 0.7, 0.7, 40, colours.altar, colours.altarTop);
-    const c = centre(cx, cy);
-    // A carved groundhog face on the standing stone.
-    g.circle(c.x + 6, c.y - 30, 5).stroke({ width: 2, color: INK });
-    if (filled) g.circle(c.x, c.y - 58, 10).fill({ color: 0xfff59d, alpha: 0.9 }).stroke({ width: 2, color: INK });
-    if (!melted) {
-      // Frost: a translucent icy shell over the whole altar.
-      const t = vertex(e.x, e.y);
-      const r = vertex(e.x + e.w, e.y);
-      const b = vertex(e.x + e.w, e.y + e.h);
-      const l = vertex(e.x, e.y + e.h);
-      g.poly([t.x, t.y - 12, r.x, r.y - 12, b.x, b.y, l.x, l.y]).fill({ color: colours.ice, alpha: 0.6 });
-      g.roundRect(c.x - 14, c.y - 50, 28, 50, 10).fill({ color: colours.ice, alpha: 0.6 }).stroke({ width: 1.5, color: 0x90caf9 });
-    }
-  }
-
-  /** Nodes on unclaimed (frozen) ground are drawn faded under a frost glaze. */
-  private drawNode(g: Graphics, e: Entity, frozen: boolean) {
-    const c = centre(e.x, e.y);
-    const alpha = frozen ? 0.4 : e.stock > 0 ? 1 : 0.35;
-    const col = nodeColours[e.def] ?? 0x888888;
-    switch (e.def) {
-      case 'shrub':
-        g.circle(c.x - 7, c.y - 6, 9).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
-        g.circle(c.x + 7, c.y - 6, 9).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
-        g.circle(c.x, c.y - 13, 10).fill({ color: shade(col, 1.15), alpha }).stroke({ width: 1.5, color: INK, alpha });
-        break;
-      case 'rock':
-        g.poly([c.x - 14, c.y, c.x - 8, c.y - 14, c.x + 6, c.y - 16, c.x + 15, c.y - 2, c.x + 4, c.y + 5]).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
-        break;
-      case 'puddle':
-        g.ellipse(c.x, c.y, 20, 9).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
-        break;
-      case 'clover_patch':
-        for (const [dx, dy] of [[-8, -2], [6, -5], [0, 4], [10, 3]] as const) g.circle(c.x + dx, c.y + dy - 4, 5).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
-        break;
-      default:
-        g.poly([c.x - 10, c.y, c.x - 4, c.y - 20, c.x + 2, c.y]).fill({ color: col, alpha }).stroke({ width: 1.5, color: INK, alpha });
-        g.poly([c.x, c.y + 2, c.x + 6, c.y - 14, c.x + 12, c.y + 2]).fill({ color: shade(col, 1.2), alpha }).stroke({ width: 1.5, color: INK, alpha });
-    }
-    if (frozen) g.ellipse(c.x, c.y - 6, 20, 14).fill({ color: 0xffffff, alpha: 0.45 });
-    else if (e.stock > 0) g.circle(c.x + 14, c.y - 16, 5).fill(0xffffff).stroke({ width: 1, color: 0x555555 });
-  }
-
-  private drawWalkers(w: World, now: number) {
-    const g = this.walkers.clear();
-    const hopMs = this.game.hopMs / Math.max(this.game.speed, 0.0001);
-    const seen = new Set<number>();
-    const list = [...w.walkers].sort((a, b) => a.x + a.y - (b.x + b.y));
-    for (const k of list) {
-      seen.add(k.id);
-      let a = this.anims.get(k.id);
-      if (!a) {
-        a = { fx: k.x, fy: k.y, tx: k.x, ty: k.y, start: now, dur: 1 };
-        this.anims.set(k.id, a);
-      } else if (wrapX(w, a.tx) !== k.x || wrapY(w, a.ty) !== k.y) {
-        // Animate the short way round, so a hop across an edge stays one tile long.
-        a.fx = wrapX(w, a.tx);
-        a.fy = wrapY(w, a.ty);
-        a.tx = a.fx + torusDelta(w.width, a.fx, k.x);
-        a.ty = a.fy + torusDelta(w.height, a.fy, k.y);
-        a.start = this.game.lastHopAt;
-        a.dur = (k.cd + 1) * hopMs;
-      }
-      const t = this.game.speed === 0 ? 1 : Math.min(1, (now - a.start) / a.dur);
-      const fx = a.fx + (a.tx - a.fx) * t;
-      const fy = a.fy + (a.ty - a.fy) * t;
-      const c = centre(fx, fy);
-      const lift = Math.sin(Math.PI * t) * 10;
-      g.ellipse(c.x, c.y + 2, 10, 4).fill({ color: 0x000000, alpha: 0.2 });
-      const by = c.y - 10 - lift;
-      const hogInk = { width: 1.5, color: INK };
-      g.circle(c.x - 5, by - 18, 2.5).fill(colours.hog).stroke(hogInk);
-      g.circle(c.x + 5, by - 18, 2.5).fill(colours.hog).stroke(hogInk);
-      g.ellipse(c.x, by, 9, 11).fill(colours.hog).stroke(hogInk);
-      g.ellipse(c.x, by + 3, 5, 6).fill(colours.hogBelly);
-      g.circle(c.x, by - 12, 7).fill(colours.hog).stroke(hogInk);
-      g.circle(c.x - 2.5, by - 13, 1.2).fill(0x000000);
-      g.circle(c.x + 2.5, by - 13, 1.2).fill(0x000000);
-      g.ellipse(c.x, by - 9, 2.5, 1.8).fill(0xffffff);
-      if (k.carry !== NONE) g.circle(c.x, by - 27, 6).fill(goodColour(w.content.goodIds[k.carry]!)).stroke({ width: 1.5, color: INK });
-    }
-    for (const id of this.anims.keys()) if (!seen.has(id)) this.anims.delete(id);
-  }
-
-  private drawGhosts(w: World) {
-    const g = this.ghosts.clear();
-    for (const cmd of this.game.pending) this.ghostFor(g, w, cmd, 0.45);
-    if (this.moving?.changed && w.entities[this.moving.id]) {
-      const t = this.moveTarget();
-      this.ghostFor(g, w, { type: 'move', player: this.game.player, id: this.moving.id, ...t }, 0.6);
-      return;
-    }
-    const h = this.hover;
-    if (!h) return;
+  /** Marks the tiles of everything planned (commands on their way, and what a click would do now), and returns its buildings. */
+  private drawPlans(w: World): Placed[] {
+    const g = this.plans.g.clear();
+    const plans: Placed[] = [];
+    for (const cmd of this.game.pending) plans.push(...this.plan(g, w, cmd, 0.5));
     const player = this.game.player;
-    const tool = this.tool;
-    if (tool.kind === 'path') this.ghostFor(g, w, { type: 'path', player, x: h.x, y: h.y, path: tool.path }, 0.6);
-    else if (tool.kind === 'build') this.ghostFor(g, w, { type: 'build', player, building: tool.building, x: h.x, y: h.y, rot: this.rot }, 0.6);
-    else this.diamond(g, h.x, h.y).stroke({ width: 2, color: tool.kind === 'demolish' ? colours.ghostBad : 0xffffff, alpha: 0.9 });
+    const { hover: h, tool } = this;
+    if (this.moving?.changed && w.entities[this.moving.id]) plans.push(...this.plan(g, w, { type: 'move', player, id: this.moving.id, ...this.moveTarget() }, 0.75));
+    else if (!h) return plans;
+    else if (tool.kind === 'path') plans.push(...this.plan(g, w, { type: 'path', player, x: h.x, y: h.y, path: tool.path }, 0.75));
+    else if (tool.kind === 'build') plans.push(...this.plan(g, w, { type: 'build', player, building: tool.building, x: h.x, y: h.y, rot: this.rot }, 0.75));
+    else if (tool.kind === 'demolish') this.outline(g, h.x, h.y, 1, 1, -0.04).fill({ color: colours.bad, alpha: 0.3 }).stroke({ width: 2.6, color: colours.bad });
+    return plans;
   }
 
-  /** Preview of a command: its footprint, red where it cannot go. */
-  private ghostFor(g: Graphics, w: World, cmd: Command, alpha: number) {
+  /** Marks the tiles of one command, red where it cannot go, and returns the building it would put there. */
+  private plan(g: Graphics, w: World, cmd: Command, alpha: number): Placed[] {
     // A moving building may overlap its own current tiles.
-    const self = cmd.type === 'move' ? cmd.id : NONE;
+    const moving = cmd.type === 'move' ? w.entities[cmd.id] : undefined;
     const ok = (x: number, y: number, needEmpty: boolean) => {
       const i = tileIndex(w, x, y);
-      return w.owner[i] === cmd.player && (w.occ[i] === NONE || w.occ[i] === self) && (!needEmpty || w.path[i] === 0);
+      return w.owner[i] === cmd.player && (w.occ[i] === NONE || w.occ[i] === moving?.id) && (!needEmpty || w.path[i] === 0);
     };
-    if (cmd.type === 'move') {
-      const e = w.entities[cmd.id];
-      if (!e) return;
-      cmd = { type: 'build', player: cmd.player, building: e.def, x: cmd.x, y: cmd.y, rot: cmd.rot };
-    }
     if (cmd.type === 'path') {
-      const fill = cmd.path === 'dirt' ? colours.dirt : cmd.path === 'flagstone' ? colours.flagstone : colours.ghostBad;
-      this.diamond(g, cmd.x, cmd.y, 4).fill({ color: ok(cmd.x, cmd.y, false) ? fill : colours.ghostBad, alpha });
-    } else if (cmd.type === 'build') {
-      const def = w.content.buildings.get(cmd.building);
-      if (!def) return;
-      const fp = footprint(def, cmd.rot);
-      for (let ty = 0; ty < fp.h; ty++)
-        for (let tx = 0; tx < fp.w; tx++) {
-          const role = fp.cells[ty * fp.w + tx];
-          const good = ok(cmd.x + tx, cmd.y + ty, true);
-          const colour = !good ? colours.ghostBad : role === 'out' ? 0x6d4c41 : role === 'in' ? 0xe0c48c : role === 'spawn' ? colours.home : colours.ghostOk;
-          this.diamond(g, cmd.x + tx, cmd.y + ty, 2).fill({ color: colour, alpha });
-        }
-      if (def.kind === 'home') {
-        const d = [[0, -1], [1, 0], [0, 1], [-1, 0]][cmd.rot]!;
-        const c = centre(cmd.x + d[0]! * 0.45, cmd.y + d[1]! * 0.45);
-        g.circle(c.x, c.y, 4).fill({ color: 0xffe082, alpha });
-      }
+      if (cmd.path !== null && ok(cmd.x, cmd.y, false)) drawPathTile(g, cmd.x, cmd.y, cmd.path, this.waysWith(w, cmd.x, cmd.y, cmd.path), alpha);
+      else this.outline(g, cmd.x, cmd.y, 1, 1, -0.05).fill({ color: colours.bad, alpha });
+      return [];
+    }
+    const building = cmd.type === 'build' ? cmd.building : moving?.def;
+    if (!building || (cmd.type !== 'build' && cmd.type !== 'move')) return [];
+    const def = w.content.buildings.get(building);
+    if (!def) return [];
+    const { w: width, cells } = footprint(def, cmd.rot);
+    let fits = true;
+    cells.forEach((role, i) => {
+      const [x, y] = [cmd.x + (i % width), cmd.y + Math.floor(i / width)];
+      const good = ok(x, y, true);
+      fits &&= good;
+      this.outline(g, x, y, 1, 1, -0.05).fill({ color: !good ? colours.bad : role === 'in' ? colours.input : role === 'out' ? colours.output : colours.free, alpha });
+    });
+    const makes = (moving?.recipe && w.content.recipes.get(moving.recipe)?.output) || null;
+    const parts = previewBuilding(w, building, cmd.x, cmd.y, cmd.rot, cmd.player, makes) ?? [];
+    return parts.map((p) => ({ ...p, alpha, tint: fits ? 0xffffff : colours.badTint }));
+  }
+
+  /** The ways there would be through a tile if it had this path. */
+  private waysWith(w: World, x: number, y: number, path: string) {
+    const i = tileIndex(w, x, y);
+    const key = `${i} ${path} ${w.layoutVersion}`;
+    if (this.planned?.key !== key || this.planned.w !== w) {
+      const paths = w.path.slice();
+      paths[i] = w.content.pathIndex.get(path)! + 1;
+      this.planned = { key, w, ways: traceRoutes({ ...w, path: paths }).ways[i]! };
+    }
+    return this.planned.ways;
+  }
+
+  /** Evening falls over the last hops of the day. The ground takes most of the dark, so what stands on it keeps its colour. */
+  private drawDusk(w: World, { left, top, right, bottom }: View) {
+    const rules = w.content.src.rules;
+    const dark = Math.min(1, Math.max(0, (phaseOf(w) - (rules.hopsPerDay - 12)) / 12));
+    for (const [g, night] of [[this.groundDusk, colours.nightGround], [this.dusk, colours.night]] as const) {
+      g.clear();
+      if (dark) g.rect(left, top, right - left, bottom - top).fill(mix(0xffffff, night, dark));
     }
   }
-
-  private drawNight(w: World) {
-    const rules = w.content.src.rules;
-    const phase = phaseOf(w);
-    const dusk = rules.hopsPerDay - 12;
-    let alpha = 0;
-    if (phase >= rules.hopsPerDay) alpha = 0.45;
-    else if (phase > dusk) alpha = (0.45 * (phase - dusk)) / 12;
-    const g = this.night.clear();
-    if (alpha > 0) g.rect(0, 0, this.app.screen.width, this.app.screen.height).fill({ color: colours.night, alpha });
-  }
-}
-
-function shade(colour: number, f: number) {
-  const r = Math.min(255, Math.round(((colour >> 16) & 255) * f));
-  const g = Math.min(255, Math.round(((colour >> 8) & 255) * f));
-  const b = Math.min(255, Math.round((colour & 255) * f));
-  return (r << 16) | (g << 8) | b;
 }

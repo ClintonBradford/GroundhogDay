@@ -4,6 +4,7 @@ A non-commercial fan tribute to Spry Fox and Sparkypants' 2013 co-op factory gam
 
 - `docs/PLAN.md`: architecture and phases
 - `docs/RULES.md`: draft rules spec
+- `docs/ART.md`: every sprite, and how it is drawn
 - `docs/research/`: analysis of archived source material
 - `inspiration/`: archived reference material, kept locally and not published here
 - `tools/research/`: analysis scripts
@@ -16,8 +17,10 @@ Everything runs through `pnpm`, which downloads the pinned Node version into the
 ```sh
 pnpm install
 pnpm dev          # local Convex backend + web app at http://localhost:3000
+pnpm storybook    # every drawing, and a demo railway to paint on, at http://localhost:6006
 pnpm test         # simulation, content, web and Convex function tests
 pnpm typecheck
+pnpm lint
 pnpm smoke        # practice-mode browser test (needs pnpm dev running)
 pnpm smoke:mp     # two-player browser test, about 3 minutes (needs pnpm dev running)
 ```

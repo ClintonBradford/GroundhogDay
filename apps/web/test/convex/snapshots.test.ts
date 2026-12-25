@@ -188,7 +188,9 @@ describe('a world on other content than new worlds get', () => {
     rules: { ...starterContent.rules, hopsPerDay: 60 },
   });
   const cycle = 60 + starterContent.rules.nightHops;
-  beforeEach(() => void (CONTENT.short = short));
+  beforeEach(() => {
+    CONTENT.short = short;
+  });
   afterEach(() => {
     delete CONTENT.short;
   });

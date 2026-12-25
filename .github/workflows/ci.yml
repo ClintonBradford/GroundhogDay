@@ -64,11 +64,28 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm lint
       - run: pnpm test
       - name: Check that the web app builds
         run: pnpm --filter @groundhog/web build
         env:
           VITE_CONVEX_URL: https://placeholder.convex.cloud
+
+  # Dev and preview images contain Storybook, so it has to build. Beside `test`, so that images needn't wait for it.
+  storybook:
+    if: github.event.action != 'labeled' || github.event.label.name == 'preview'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @groundhog/web build:storybook
 
   image:
     needs: test
@@ -204,7 +221,10 @@ jobs:
           context: .
           platforms: ${{ env.PLATFORMS }}
           push: true
-          build-args: VITE_CONVEX_URL=${{ steps.convex.outputs.url }}
+          # Players get no Storybook: live images are those built for a release tag.
+          build-args: |
+            VITE_CONVEX_URL=${{ steps.convex.outputs.url }}
+            STORYBOOK=${{ github.ref_type != 'tag' && '1' || '' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}

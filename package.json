@@ -13,12 +13,16 @@
   "scripts": {
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "oxlint",
     "dev": "pnpm --filter @groundhog/web dev",
+    "storybook": "pnpm --filter @groundhog/web storybook",
     "smoke": "node tools/smoke/play.mjs",
     "smoke:mp": "node tools/smoke/multiplayer.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

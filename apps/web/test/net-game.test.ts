@@ -40,7 +40,7 @@ function server(log: Scheduled[]) {
       if (getFunctionName(ref) === 'commands:after') return read(args);
       expect(args).toEqual({ worldId: 'w', packed: true });
       s.downloads++;
-      await null;
+      await Promise.resolve();
       s.tickOnArrival = game.world.tick;
       if (s.offline) throw new Error('offline');
       return s.latest;

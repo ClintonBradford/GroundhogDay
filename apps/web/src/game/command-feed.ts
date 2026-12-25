@@ -16,14 +16,14 @@ export interface CommandFeedOptions {
   /** Rows in a full page, when catching up and when live. */
   pageSize: { catchUp: number; live: number };
   /** Read up to `limit` commands after a cursor, once. */
-  fetch(after: Cursor, limit: number): Promise<readonly Scheduled[]>;
+  fetch: (after: Cursor, limit: number) => Promise<readonly Scheduled[]>;
   /** Subscribe to the first `limit` commands after a cursor. */
-  watch(after: Cursor, limit: number): PageWatch;
+  watch: (after: Cursor, limit: number) => PageWatch;
   /** Commands with ticks below this have all committed, so no more can appear there. */
-  settledTick(): number;
+  settledTick: () => number;
   /** Receives rows in no particular order between calls, often including ones passed before. */
-  onRows(rows: readonly Scheduled[]): void;
-  onError(e: unknown): void;
+  onRows: (rows: readonly Scheduled[]) => void;
+  onError: (e: unknown) => void;
 }
 
 /**

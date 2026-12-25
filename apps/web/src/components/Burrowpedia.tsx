@@ -1,7 +1,8 @@
+import { Fragment } from 'react';
 import { ANY_GEM } from '@groundhog/content';
 import type { GameSource } from '#/game/source.ts';
-import { goodColour } from '#/game/palette.ts';
-import { hex } from './Hud.tsx';
+import { bookSprite } from '#/game/art/icons.ts';
+import { GoodIcon, Nut, Picture } from './Picture.tsx';
 
 /** The recipe browser, generated from the content data. */
 export function Burrowpedia({ game, onClose }: { game: GameSource; onClose: () => void }) {
@@ -19,7 +20,9 @@ export function Burrowpedia({ game, onClose }: { game: GameSource; onClose: () =
     <div className="modal" role="dialog" aria-label="Burrowpedia" onClick={onClose}>
       <div className="panel pedia" onClick={(e) => e.stopPropagation()}>
         <header>
-          <strong>📖 Burrowpedia</strong>
+          <strong>
+            <Picture parts={[{ art: bookSprite, x: 0, y: 0 }]} width={36} height={28} /> Burrowpedia
+          </strong>
           <button onClick={onClose} aria-label="Close">
             ✕
           </button>
@@ -39,19 +42,29 @@ export function Burrowpedia({ game, onClose }: { game: GameSource; onClose: () =
               return (
                 <tr key={g.id}>
                   <td>
-                    <span className="dot" style={{ background: hex(goodColour(g.id)) }} /> {g.name}
+                    <GoodIcon good={g.id} size={28} /> {g.name}
                     {g.id === myGem?.id && <em> (yours)</em>}
                   </td>
                   <td>
                     {recipe ? (
                       <>
-                        {recipe.inputs.map(goodName).join(' + ')} <span className="muted">×{(recipe.multiplierPct / 100).toFixed(2)}</span>
+                        {recipe.inputs.map((id, i) => (
+                          <Fragment key={i}>
+                            <span className="input">
+                              {i > 0 && '+ '}
+                              {id !== ANY_GEM && <GoodIcon good={id} size={22} />} {goodName(id)}
+                            </span>{' '}
+                          </Fragment>
+                        ))}
+                        <span className="muted">×{(recipe.multiplierPct / 100).toFixed(2)}</span>
                       </>
                     ) : (
                       <span className="muted">harvest: {sources(g.id)}</span>
                     )}
                   </td>
-                  <td>{c.values[g.id]}</td>
+                  <td className="worth">
+                    <Nut size={18} /> {c.values[g.id]}
+                  </td>
                   <td>{c.depth[g.id]}</td>
                 </tr>
               );
