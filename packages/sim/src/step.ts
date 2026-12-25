@@ -1,9 +1,10 @@
 import { ANY_GEM } from '@groundhog/content';
 import { applyCommand, type Command, type Scheduled } from './commands.ts';
 import { projectDay } from './ledger.ts';
-import { DX, DY, left, right, type Dir } from './geom.ts';
+import { DX, DY, LOOK } from './geom.ts';
 import {
   altarFilled,
+  altarMelted,
   altarWant,
   bit,
   cycleLength,
@@ -13,8 +14,6 @@ import {
   spawnWalkers,
   tileIndex,
   workshopAccepts,
-  wrapX,
-  wrapY,
   workshopInputs,
   type Entity,
   type Walker,
@@ -67,12 +66,11 @@ function followAltars(w: World, phase: number) {
   if (w.ledger) return;
   let altars = 0;
   let done = 0;
-  let day: ReturnType<typeof projectDay> | null = null;
   for (const e of w.entities) {
     if (e?.kind !== 'altar') continue;
     altars++;
-    day ??= projectDay(w);
-    const hops = day.offerings[e.id];
+    // A frozen altar gets nothing. While all are frozen, this saves working out the day after every command.
+    const hops = altarMelted(w, e) ? projectDay(w).offerings[e.id] : undefined;
     const was = altarFilled(w, e);
     e.delivered = e.delivered.map((_, i) => (hops ? hops[i]!.filter((h) => h <= phase).length : 0));
     if (!altarFilled(w, e)) continue;
@@ -141,20 +139,39 @@ function dawn(w: World) {
   }
 }
 
-function walkable(w: World, x: number, y: number) {
-  const i = tileIndex(w, x, y);
-  return w.path[i] !== 0 && w.occ[i] === NONE;
+interface Grid {
+  /** The tile one step away, wrapping at the edges, for every tile and direction (at tile × 4 + direction). */
+  next: Int32Array;
+  /** Walkers per tile, and per tile and direction, as `moveWalkers` counts them. It clears them first. */
+  stack: Uint8Array;
+  heading: Uint8Array;
+}
+
+/** By map size. Making these every hop would take most of the time a hop does. */
+const grids = new Map<string, Grid>();
+
+function gridFor(w: World): Grid {
+  const key = `${w.width}×${w.height}`;
+  let grid = grids.get(key);
+  if (!grid) {
+    const size = w.width * w.height;
+    grid = { next: new Int32Array(size * 4), stack: new Uint8Array(size), heading: new Uint8Array(size * 4) };
+    for (let i = 0; i < size; i++) for (let d = 0; d < 4; d++) grid.next[i * 4 + d] = tileIndex(w, (i % w.width) + DX[d]!, Math.floor(i / w.width) + DY[d]!);
+    grids.set(key, grid);
+  }
+  return grid;
 }
 
 function moveWalkers(w: World) {
-  const rules = w.content.src.rules;
-  const size = w.width * w.height;
-  // Walkers per tile and direction, for the stacking and no-overtaking rules.
-  const dirCount = new Uint8Array(size * 4);
-  const stack = new Uint8Array(size);
+  const { path, occ, width } = w;
+  const { paths, src } = w.content;
+  const { maxStack, speedupPenaltyHops } = src.rules;
+  const { next, stack, heading } = gridFor(w);
+  stack.fill(0);
+  heading.fill(0);
   for (const k of w.walkers) {
-    const i = tileIndex(w, k.x, k.y);
-    dirCount[i * 4 + k.dir]!++;
+    const i = k.y * width + k.x;
+    heading[i * 4 + k.dir]!++;
     stack[i]!++;
   }
 
@@ -163,55 +180,40 @@ function moveWalkers(w: World) {
       k.cd--;
       continue;
     }
+    const from = k.y * width + k.x;
     // Straight, else right, else left. Groundhogs never turn back: at a dead end they stop, so roads need loops.
-    let d: Dir | null = null;
-    for (const c of [k.dir, right(k.dir), left(k.dir)] as Dir[]) {
-      if (walkable(w, k.x + DX[c], k.y + DY[c])) {
-        d = c;
-        break;
-      }
-    }
-    if (d !== null) {
-      const from = tileIndex(w, k.x, k.y);
-      // Positions are kept normalised; walking off one edge comes back on the opposite one.
-      const tx = wrapX(w, k.x + DX[d]);
-      const ty = wrapY(w, k.y + DY[d]);
-      const to = tileIndex(w, tx, ty);
+    for (const d of LOOK[k.dir]) {
+      const to = next[from * 4 + d]!;
+      if (path[to] === 0 || occ[to] !== NONE) continue;
       // Up to maxStack walkers share a tile (they hop on each other), but never two heading the same way.
-      if (stack[to]! < rules.maxStack && dirCount[to * 4 + d] === 0) {
-        dirCount[from * 4 + k.dir]!--;
-        stack[from]!--;
-        dirCount[to * 4 + d]!++;
-        stack[to]!++;
-        const hops = w.content.paths[w.path[to]! - 1]!.hops;
-        const fromPath = w.path[from]!;
-        const speedup = fromPath !== 0 && hops < w.content.paths[fromPath - 1]!.hops ? rules.speedupPenaltyHops : 0;
-        k.x = tx;
-        k.y = ty;
-        k.dir = d;
-        k.cd = hops + speedup - 1;
-        // Groundhogs only drop off or pick up on arriving at a tile, never while standing still.
-        interact(w, k);
-      }
+      if (stack[to]! >= maxStack || heading[to * 4 + d] !== 0) break;
+      heading[from * 4 + k.dir]!--;
+      stack[from]!--;
+      heading[to * 4 + d]!++;
+      stack[to]!++;
+      const hops = paths[path[to]! - 1]!.hops;
+      const speedup = path[from] !== 0 && hops < paths[path[from]! - 1]!.hops ? speedupPenaltyHops : 0;
+      k.x = to % width;
+      k.y = (to - k.x) / width;
+      k.dir = d;
+      k.cd = hops + speedup - 1;
+      // Groundhogs only drop off or pick up on arriving at a tile, never while standing still.
+      interact(w, k, to, next);
+      break;
     }
-  }
-}
-
-/** Neighbouring entity tiles in priority order: front, right, left. */
-function* neighbours(w: World, k: Walker): Generator<{ e: Entity; x: number; y: number }> {
-  for (const d of [k.dir, right(k.dir), left(k.dir)]) {
-    const x = wrapX(w, k.x + DX[d]);
-    const y = wrapY(w, k.y + DY[d]);
-    const id = w.occ[tileIndex(w, x, y)]!;
-    if (id === NONE) continue;
-    yield { e: w.entities[id]!, x, y };
   }
 }
 
 /** One interaction per hop: drop the carried good if anything beside will take it, otherwise pick one up. */
-function interact(w: World, k: Walker) {
+function interact(w: World, k: Walker, at: number, next: Int32Array) {
   if (k.carry !== NONE) {
-    for (const { e, x, y } of neighbours(w, k)) {
+    for (const d of LOOK[k.dir]) {
+      const tile = next[at * 4 + d]!;
+      const id = w.occ[tile]!;
+      if (id === NONE) continue;
+      const e = w.entities[id]!;
+      const x = tile % w.width;
+      const y = (tile - x) / w.width;
       const role = roleAt(w, e, x, y);
       if (role === 'sell') {
         // Every contributor, and the burrow's owner, earns the good's full value (RULES §1).
@@ -268,7 +270,11 @@ function interact(w: World, k: Walker) {
     }
     return;
   }
-  for (const { e, x, y } of neighbours(w, k)) {
+  for (const d of LOOK[k.dir]) {
+    const tile = next[at * 4 + d]!;
+    const id = w.occ[tile]!;
+    if (id === NONE) continue;
+    const e = w.entities[id]!;
     if (e.kind === 'node' && e.stock > 0) {
       const good = nodeGood(w, e);
       if (good === NONE) continue;
@@ -277,7 +283,7 @@ function interact(w: World, k: Walker) {
       k.carryBy = bit(w.owner[tileIndex(w, e.x, e.y)]!);
       return;
     }
-    if (roleAt(w, e, x, y) === 'out' && e.output !== NONE) {
+    if (e.output !== NONE && roleAt(w, e, tile % w.width, Math.floor(tile / w.width)) === 'out') {
       k.carry = e.output;
       k.carryBy = e.outputBy;
       e.output = NONE;
