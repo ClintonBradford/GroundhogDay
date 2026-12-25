@@ -90,13 +90,14 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   - **Phase 4 MVP:** Convex on a local deployment, with no account needed. Covers worlds, seats, the ordered command log, scheduled authoritative snapshots, and the lobby at `/`.
     - The world is a torus (RULES §4). The renderer draws each layer once and shows it as copies shifted by whole map periods, so the plane repeats seamlessly.
     - `NetGame` (`/w/$worldId`) replays the log on the server clock, with checkpoints, rollback for late commands, and resync when a snapshot hash differs.
+  - **Art:** the look of RULES §10, with drawings for everything in the game and most of what is planned: the goods tree, rails and carts, and the other buildings ([ART.md](ART.md)).
 - Tests:
   - `packages/sim` and `packages/content`: unit tests, including wrap-around movement, crafting, placement and determinism.
   - `apps/web/test/convex`: the Convex functions, run by `convex-test` with the real Convex Auth component.
   - `pnpm smoke`: practice in Edge.
   - `pnpm smoke:mp`: two browsers share a world, agree on state hashes, and match the server's snapshot after a reload.
 - Next:
-  - **Phase 2 polish:** path-drag preview and undo; draw walkers and buildings in depth order; show other players' names and presence.
+  - **Phase 2 polish:** path-drag preview and undo; show other players' names and presence.
   - **Phase 3:** the full original recipe tree.
   - **Phase 4 remainder:**
     - auth to replace browser session tokens;

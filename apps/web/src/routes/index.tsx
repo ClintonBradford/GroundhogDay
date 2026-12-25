@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { SignedInAs, SignInWithDiscord } from '#/components/SignIn.tsx';
 import { playerName, sessionId, setPlayerName } from '#/game/session.ts';
 import { api } from '../../convex/_generated/api';
+import icon from '../icon.png?url';
 
 export const Route = createFileRoute('/')({ component: Lobby });
 
@@ -35,7 +36,9 @@ function Lobby() {
 
   return (
     <main className="lobby">
-      <h1>🦫 GroundhogDay</h1>
+      <h1>
+        <img src={icon} width={60} height={60} alt="" /> GroundhogDay
+      </h1>
       <p className="muted">A co-op burrow-building game. Lay paths, and the groundhogs do the rest.</p>
 
       <section className="panel">

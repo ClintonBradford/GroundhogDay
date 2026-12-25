@@ -3,7 +3,7 @@
 A full goods tree for Phase 3 of the [plan](PLAN.md): 4 common materials, 8 gems and 130 crafted goods, in chains of up to 11 steps. The names, recipes and text are original. The size, values and difficulty follow the archived original (see the [recipedia analysis](research/recipedia-analysis.md)).
 
 - **Where it is:** `packages/content/src/tree.ts` exports `goodsTree`, the goods and recipes of the content schema. It works with the starter's buildings, altars and rules: `checkContent({ ...starterContent, ...goodsTree })`.
-- **Status:** not in the game. Every world still uses the starter set, and the tree isn't part of what players download; see [Adopting it](#adopting-it).
+- **Status:** not in the game. Every world still uses the starter set, and the tree isn't part of what players download; see [Adopting it](#adopting-it). Every good has its drawing already ([ART.md](ART.md)).
 - **Checks:** `packages/content/test/tree.test.ts` holds the main promises below, so a tuning change that breaks one fails the tests. Each of the 130 recipes was also crafted once in the real simulation.
 
 ## Compared with the original
@@ -116,8 +116,9 @@ These figures are modelled: loop times measured in the engine, then each chain s
 1. **Record a content version per world.** Snapshots store goods by their position in the content, so switching a running world would scramble its goods. `apps/web/convex/game.ts` already expects a version once there are two.
 2. **Export the tree from** `packages/content/src/index.ts` **and start new worlds on** `{ ...starterContent, ...goodsTree }`. Burrow Brick becomes Twig Brick and Burrow Lantern becomes Lantern. Both keep their ids, because the altars ask for them.
 3. **Retune the altars.** The Frost Altar's two Winter Feasts would take 140 raw goods instead of 14; two Hotpots take 46. A world completes only when every altar is finished on the same day, so all their wants together must fit in one harvest. One Early Spring, one Northern Lights and one May Day are natural final wants for four, six and eight seats.
-4. **Make 130 recipes easy to pick from.** The workshop's recipe list is one flat menu, and descriptions are not shown anywhere yet.
-5. **For bigger worlds,** raise `MAX_SEATS` (now 4), add layouts to `layoutFor`, and mark goods that need more gems than the world has.
+4. **Add the drawings to the game,** which leaves them out of what players download until then: in `apps/web/src/game/art/goods.ts`, start `goods` out with those of `goods/tree.ts` too. A test fails until that is done.
+5. **Make 130 recipes easy to pick from.** The workshop's recipe list is one flat menu, and descriptions are not shown anywhere yet.
+6. **For bigger worlds,** raise `MAX_SEATS` (now 4), add layouts to `layoutFor`, and mark goods that need more gems than the world has.
 
 ## The full tree
 
