@@ -2,7 +2,7 @@
 
 The look is set out in [RULES §10](RULES.md#10-art-direction-d): a colouring book with bold plum outlines, filled with watercolour. This page lists every drawing there is, how drawings reach the screen, and what the waiting ones need before the game can use them.
 
-**To see them all,** run `pnpm dev` and open http://localhost:3000/sprites. It shows every drawing in all eight player colours, by day and by night, above it a model railway to paint roads and rails on, run by the real simulation. The page exists only in development, so players never download it.
+**To see them all,** run `pnpm storybook` and open http://localhost:6006, or go to [`/storybook/` on dev](https://groundhog.dev.clintonbradford.com/storybook/) or on a pull request's preview. It has every drawing, and a model railway to paint roads and rails on, run by the real simulation. The toolbar sets the player's colour, day or night, and the size. The live site doesn't have it, so players never download it.
 
 ## What is drawn
 
@@ -71,7 +71,7 @@ The layers, from the page up: ground, shadows, marks (selection and hover), dusk
 
 ## Getting the rest into the game
 
-Least work first. The drawings are done and on `/sprites`; this is what is missing around them.
+Least work first. The drawings are done and in Storybook; this is what is missing around them.
 
 | Drawing | What it needs |
 |---|---|
@@ -79,7 +79,7 @@ Least work first. The drawings are done and on `/sprites`; this is what is missi
 | Twin hole | Content only: a home with `walkers: 2`. The simulation can do it already, and `scene.ts` picks the drawing by that number |
 | Six and eight seats | Nothing here: colours and lands are ready. `MAX_SEATS` and `layoutFor` need the bigger maps |
 | Thrifty workshop | Content: a 2×2 workshop with the tiles `in, solid, in, out`, which is drawn right already. A rule: its product is worth ⅔ |
-| Hauler | A second good in `Walker.carry`. Then `job: 'hauler'` for the groundhog, `'hauler'` for its hole, and the two goods side by side, as `laden` in `Gallery.tsx` has them |
+| Hauler | A second good in `Walker.carry`. Then `job: 'hauler'` for the groundhog, `'hauler'` for its hole, and the two goods side by side, as `laden` in `apps/web/stories/kit/pieces.ts` has them |
 | Rails and carts | See below |
 | Hand-off | A new kind of building. `handoffSprite` has the arm at any of 8 headings between the side it takes from and the side it gives to |
 | Fling pair | A new kind of building. `flingSprite` is ready, loaded or thrown; in between, the good itself flies in an arc over its shadow |
@@ -128,8 +128,8 @@ If that is ever too slow, in this order:
 
 1. Write it next to its kind in `art/`: goods in `art/goods/`, and so on. It stands on its origin.
 2. Give its `Sprite` a name with everything in it that changes the picture, such as the player or the night. Pictures are kept by name, so two that share one would get mixed up.
-3. Place it in `scene.ts`, and put it on a shelf in `components/Gallery.tsx`. If it moves or comes and goes, list it in `comingUp` too.
-4. Look at it on `/sprites`. A red frame means that its box is too small and cuts it off.
+3. Place it in `scene.ts`, and add it to a story in `apps/web/stories/`. If it moves or comes and goes, list it in `comingUp` too.
+4. Look at it in Storybook, which follows along as you draw. A red frame means that its box is too small and cuts it off.
 5. Run `pnpm test`. `apps/web/test/art.test.ts` fails if a good, a resource or a building has no drawing.
 
 The tab's icon, `src/icon.png`, is `faceSprite` saved as a picture 99 px wide. Save it again if that changes.

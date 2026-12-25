@@ -15,6 +15,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "oxlint",
     "dev": "pnpm --filter @groundhog/web dev",
+    "storybook": "pnpm --filter @groundhog/web storybook",
     "smoke": "node tools/smoke/play.mjs",
     "smoke:mp": "node tools/smoke/multiplayer.mjs"
   },

@@ -1,6 +1,6 @@
 /**
  * Drawings for what the rules plan but the game cannot build yet (RULES §5 and §7). The names are working titles
- * where §9 still leaves them open. Only the gallery uses these, so players don't download them.
+ * where §9 still leaves them open. Only Storybook uses these, so players don't download them.
  */
 import { ownerColour, PAPER } from '../palette.ts';
 import type { Sprite } from './bake.ts';

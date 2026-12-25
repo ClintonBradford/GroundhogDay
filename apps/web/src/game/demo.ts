@@ -1,5 +1,5 @@
 /**
- * A model railway for the gallery: the pieces that are drawn but not in the game yet, run by the real simulation.
+ * A model railway for Storybook: the pieces that are drawn but not in the game yet, run by the real simulation.
  * The simulation knows no difference between rails and roads, so on these maps the two never touch.
  */
 import { checkContent, starterContent, type ContentInput } from '@groundhog/content';

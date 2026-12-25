@@ -23,8 +23,9 @@ writes the same ones (`SITE_HOST`, `SITE_DOMAIN`), so change both together.
 
 ## How a build goes
 
-`.github/workflows/ci.yml` typechecks, tests and builds the web app on every push and PR. For
-the three triggers above, its `image` job then runs in the event's GitHub environment. It:
+`.github/workflows/ci.yml` typechecks, tests and builds the web app on every push and PR, and
+checks that Storybook builds. For the three triggers above, its `image` job then runs in the
+event's GitHub environment. It:
 
 1. works out the site's URL, the Convex preview name and the image tag;
 2. checks that the environment's `CONVEX_DEPLOY_KEY` is for the expected Convex deployment
@@ -33,7 +34,8 @@ the three triggers above, its `image` job then runs in the event's GitHub enviro
 4. runs `convex deploy` (typechecked), which pushes the functions and schema and reports the
    deployment's URL;
 5. builds the `Dockerfile` for `linux/amd64` and `linux/arm64` with `VITE_CONVEX_URL` set to
-   that URL, and pushes one multi-arch image to ghcr.io.
+   that URL, and pushes one multi-arch image to ghcr.io. Images for dev and previews also
+   get Storybook (`STORYBOOK=1`), live ones don't.
 
 Then the cluster takes over:
 
@@ -51,6 +53,7 @@ Then the cluster takes over:
 
 - **Ship to dev:** merge to `main`.
 - **Preview a PR:** add the `preview` label. Remove it, or close the PR, to tear it down.
+- **Look at the drawings:** Storybook is at `/storybook/` on dev and on every preview.
 - **Release:** `git tag v0.1.0 && git push origin v0.1.0` on `main` (repository admins only).
 - **Roll back live:** revert on `main`, then tag the next patch version. Image Updater always
   picks the highest version, so an older tag never comes back.

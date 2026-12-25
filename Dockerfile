@@ -4,6 +4,8 @@
 # (:main-<date>-<time>-<sha>, :vX.Y.Z, :pr-<n>-<sha>) is built separately, so each carries its own URL.
 #
 #   docker build --build-arg VITE_CONVEX_URL=https://<deployment>.convex.cloud .
+#
+# With --build-arg STORYBOOK=1 it also serves Storybook at /storybook/, as dev and previews do.
 
 # Base images are written out in each FROM (tag@digest), not in ARGs, so that Dependabot
 # can keep them current. pnpm's version comes from package.json's packageManager.
@@ -25,6 +27,8 @@ COPY packages packages
 ARG VITE_CONVEX_URL
 RUN test -n "$VITE_CONVEX_URL" || { echo "build with --build-arg VITE_CONVEX_URL=<Convex deployment URL>" >&2; exit 1; } \
  && VITE_CONVEX_URL="$VITE_CONVEX_URL" pnpm --filter @groundhog/web build
+ARG STORYBOOK=
+RUN if [ -n "$STORYBOOK" ]; then pnpm --filter @groundhog/web build:storybook; fi
 
 # ---- deps: runtime node_modules, for the target arch -----------------------------------
 # The server bundle leaves React, TanStack, Convex's client and Pixi as imports.
