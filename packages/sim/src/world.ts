@@ -201,7 +201,7 @@ export function slotAt(w: World, e: Entity, x: number, y: number): number {
   return slot;
 }
 
-/** Recipe inputs in force for a workshop, using its owner's mastery level. */
+/** What a workshop's recipe takes, or null while it has none. */
 export function workshopInputs(w: World, e: Entity): string[] | null {
   if (!e.recipe) return null;
   const recipe = w.content.recipes.get(e.recipe);
@@ -279,7 +279,7 @@ export function addEntity(w: World, at: Placement): Entity {
   // The anchor (top-left at rotation 0) is stored normalised; the footprint may run across an edge.
   const e = newEntity(w.content, w.nextEntityId++, { ...at, x: wrapX(w, at.x), y: wrapY(w, at.y) });
   w.entities[e.id] = e;
-  for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = e.id;
+  occupy(w, e);
   return e;
 }
 
@@ -289,8 +289,13 @@ export function spawnWalkers(w: World, home: Entity) {
   for (let k = 0; k < n; k++) w.walkers.push({ id: w.nextWalkerId++, x: home.x, y: home.y, dir: home.rot, cd: 0, carry: NONE, carryBy: 0, home: home.id });
 }
 
+/** Mark the tiles an entity covers as its own, or with NONE as empty. Its footprint may run across an edge. */
+export function occupy(w: World, e: Entity, id = e.id) {
+  for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = id;
+}
+
 export function removeEntity(w: World, e: Entity) {
-  for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = NONE;
+  occupy(w, e, NONE);
   w.entities[e.id] = undefined;
 }
 

@@ -1,6 +1,6 @@
 import type { CheckedContent } from '@groundhog/content';
 import { hashString } from './rng.ts';
-import { compile, NONE, tileIndex, type Entity, type Player, type Walker, type World } from './world.ts';
+import { compile, NONE, occupy, phaseOf, type Entity, type Player, type Walker, type World } from './world.ts';
 
 export const SNAPSHOT_VERSION = 2;
 
@@ -66,7 +66,7 @@ export function fromSnapshot(content: CheckedContent, s: Snapshot): World {
   };
   for (const e of snap.entities) {
     w.entities[e.id] = e;
-    for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = e.id;
+    occupy(w, e);
   }
   return w;
 }
@@ -84,7 +84,7 @@ export function periodicHash(w: World): number {
   const s = toSnapshot(w);
   return hashString(
     JSON.stringify({
-      phase: s.tick % (w.content.src.rules.hopsPerDay + w.content.src.rules.nightHops),
+      phase: phaseOf(w),
       path: s.path,
       owner: s.owner,
       entities: s.entities,

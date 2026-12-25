@@ -7,6 +7,7 @@ import {
   footprint,
   isDaytime,
   NONE,
+  occupy,
   recomputeTerritory,
   removeEntity,
   spawnWalkers,
@@ -148,8 +149,8 @@ function strandedBy(w: World, player: number, before: Int16Array) {
 
 /**
  * Apply one command to the world. Every check here is deterministic, so all clients reach the same verdict.
- * Structural checks (bounds, territory, occupancy) are also done by the server before a command is accepted;
- * checks that depend on simulated state (money) can only be judged here, when the command takes effect.
+ * The server refuses malformed commands (tiles off the map, unknown names) before storing them. Whatever
+ * depends on the state of the world (territory, space, money) is judged only here, when the command takes effect.
  */
 export function applyCommand(w: World, cmd: Command): CommandResult {
   const result = apply(w, cmd);
@@ -197,21 +198,18 @@ function apply(w: World, cmd: Command): CommandResult {
       if (fp.w > w.width || fp.h > w.height) return { ok: false, reason: 'out_of_bounds' };
       if (cmd.x === e.x && cmd.y === e.y && cmd.rot === e.rot) return { ok: false, reason: 'no_change' };
       const old = { x: e.x, y: e.y, rot: e.rot, w: e.w, h: e.h, roles: e.roles };
-      const occupy = (id: number) => {
-        for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = id;
-      };
       const restore = (reason: RejectReason): CommandResult => {
-        occupy(NONE);
+        occupy(w, e, NONE);
         Object.assign(e, { x: old.x, y: old.y, rot: old.rot, w: old.w, h: old.h, roles: old.roles });
-        occupy(e.id);
+        occupy(w, e);
         return { ok: false, reason };
       };
       // Lift it off the map, then check the new spot as if building there.
-      occupy(NONE);
+      occupy(w, e, NONE);
       if (!ownsArea(w, p.id, cmd.x, cmd.y, fp.w, fp.h)) return restore('not_your_territory');
       if (!areaFree(w, cmd.x, cmd.y, fp.w, fp.h)) return restore('occupied');
       Object.assign(e, { x: cmd.x, y: cmd.y, rot: cmd.rot, w: fp.w, h: fp.h, roles: fp.cells });
-      occupy(e.id);
+      occupy(w, e);
       if (e.kind === 'workshop') {
         // A moved workshop keeps its recipe but starts empty.
         e.slots.fill(NONE);
@@ -296,7 +294,7 @@ function apply(w: World, cmd: Command): CommandResult {
         recomputeTerritory(w);
         if (strandedBy(w, p.id, before)) {
           w.entities[e.id] = e;
-          for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = e.id;
+          occupy(w, e);
           w.owner.set(before);
           return { ok: false, reason: 'territory_in_use' };
         }
