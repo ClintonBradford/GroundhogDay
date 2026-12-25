@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "import", "promise", "vitest", "unicorn", "oxc"],
+  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["**/_generated/**", "**/*.gen.ts", "**/dist/**"],
+  "rules": {
+    // A forgotten `await` in a Convex function can lose a write.
+    "typescript/no-floating-promises": "error",
+    // Async event handlers are fine; other places that ignore a promise aren't.
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    // These two are for the React compiler, which isn't used here.
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    // Vitest takes a message as the second argument.
+    "vitest/valid-expect": ["error", { "maxArgs": 2 }],
+    // Style only.
+    "unicorn/no-new-array": "off",
+    "vitest/no-conditional-expect": "off",
+    "vitest/require-to-throw-message": "off"
+  }
+}

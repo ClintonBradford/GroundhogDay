@@ -20,7 +20,7 @@ export interface GameSource {
   submit(cmd: Command): void;
   /** Advance the clock; called once per animation frame. */
   update(now: number): void;
-  subscribe(fn: () => void): () => void;
-  getVersion(): number;
+  subscribe: (fn: () => void) => () => void;
+  getVersion: () => number;
   destroy(): void;
 }

@@ -37,7 +37,7 @@ function server(log: Scheduled[]) {
     query: async (ref: FunctionReference<'query'>, args: never) => {
       if (getFunctionName(ref) === 'commands:after') return read(args);
       s.downloads++;
-      await null;
+      await Promise.resolve();
       s.tickOnArrival = game.world.tick;
       if (s.offline) throw new Error('offline');
       return s.latest;

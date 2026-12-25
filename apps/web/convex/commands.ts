@@ -43,7 +43,11 @@ function check(world: Doc<'worlds'>, cmd: ClientCommand) {
       for (const i of cmd.items) {
         tile(i.x, i.y);
         if (i.kind === 'path') path(i.path);
-        else rot(i.rot) && building(i.building) && recipe(i.recipe);
+        else {
+          rot(i.rot);
+          building(i.building);
+          recipe(i.recipe);
+        }
       }
       return true;
   }
