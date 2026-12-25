@@ -164,8 +164,12 @@ describe('a world on other content than new worlds get', () => {
     rules: { ...starterContent.rules, hopsPerDay: 60 },
   });
   const cycle = 60 + starterContent.rules.nightHops;
-  beforeEach(() => void (CONTENT.short = short));
-  afterEach(() => void delete CONTENT.short);
+  beforeEach(() => {
+    CONTENT.short = short;
+  });
+  afterEach(() => {
+    delete CONTENT.short;
+  });
 
   it('checks commands and simulates with its own', async () => {
     const t = backend();
