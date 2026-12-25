@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PracticeRouteImport } from './routes/practice'
+import { Route as SpritesRouteImport } from './routes/sprites'
 import { Route as WWorldIdRouteImport } from './routes/w.$worldId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +24,11 @@ const PracticeRoute = PracticeRouteImport.update({
   path: '/practice',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SpritesRoute = SpritesRouteImport.update({
+  id: '/sprites',
+  path: '/sprites',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WWorldIdRoute = WWorldIdRouteImport.update({
   id: '/w/$worldId',
   path: '/w/$worldId',
@@ -32,30 +38,34 @@ const WWorldIdRoute = WWorldIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/practice': typeof PracticeRoute
+  '/sprites': typeof SpritesRoute
   '/w/$worldId': typeof WWorldIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/practice': typeof PracticeRoute
+  '/sprites': typeof SpritesRoute
   '/w/$worldId': typeof WWorldIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/practice': typeof PracticeRoute
+  '/sprites': typeof SpritesRoute
   '/w/$worldId': typeof WWorldIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/practice' | '/w/$worldId'
+  fullPaths: '/' | '/practice' | '/sprites' | '/w/$worldId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/practice' | '/w/$worldId'
-  id: '__root__' | '/' | '/practice' | '/w/$worldId'
+  to: '/' | '/practice' | '/sprites' | '/w/$worldId'
+  id: '__root__' | '/' | '/practice' | '/sprites' | '/w/$worldId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   PracticeRoute: typeof PracticeRoute
+  SpritesRoute: typeof SpritesRoute
   WWorldIdRoute: typeof WWorldIdRoute
 }
 
@@ -75,6 +85,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PracticeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sprites': {
+      id: '/sprites'
+      path: '/sprites'
+      fullPath: '/sprites'
+      preLoaderRoute: typeof SpritesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/w/$worldId': {
       id: '/w/$worldId'
       path: '/w/$worldId'
@@ -88,6 +105,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   PracticeRoute: PracticeRoute,
+  SpritesRoute: SpritesRoute,
   WWorldIdRoute: WWorldIdRoute,
 }
 export const routeTree = rootRouteImport

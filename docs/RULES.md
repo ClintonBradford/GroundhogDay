@@ -128,9 +128,26 @@ Freeform will return as an optional per-workshop mode **with its own prefix-free
 - **Diverse-gems rule:** a recipe that asks for N gems needs N *different* gems, so multi-gem goods need several players' input.
 - **[D] Gem goods are worth more.** Anything containing a gem must be worth more than every gem-free good of the same depth. The content validator enforces this.
 - **Size of the tree:** about 130 crafted goods, 2–5 inputs each, depth 1–11.
-- **[D] No mastery levels.** Every recipe has one fixed form (the original's level variants are dropped).
+- **[D] No recipe levels in this version.** Every recipe has one fixed form. The original's levels are deferred (below).
 - **[D]** GroundhogDay's tree is original groundhog-themed content tuned to these statistics.
 - **Burrowpedia:** the in-game recipe browser, generated from the content data.
+
+### Deferred: recipe levels and golden goods
+
+An option for a later version, not planned work.
+
+How the original did it [W, R]:
+- Each crafted good had a level. Players raised it with skill points and with golden goods. Delivering a good gave a chance of a golden version of it or of its ingredients.
+- Every level raised the price a little (the wiki shows this for one good). At levels 5, 15 and 30 the recipe itself changed. By level 30 the average multiplier had gone from 1.24 to 2.45; about a third of recipes needed fewer inputs, and a sixth needed more. Players could go back to any earlier form.
+- `[OPEN]` Whether a level applied to one workshop or to all of a player's workshops. The sources don't say.
+
+Why it may be worth adding: deep goods get cheaper as players invest in them. The original's dearest good fell from 2,256 raw goods at level 0 to 674 at level 30.
+
+What it would need here:
+- **A way to earn golden goods without chance,** because a day must play out the same every time (§2). They could come from every so many sales of a good, or from altars.
+- **Levels that last.** Like money, they would carry over at dawn and be saved with the world.
+- **Several forms per recipe** in the content schema.
+- **A new balance pass.** Levels make goods cheaper, so the altars' wants would have to grow with them.
 
 ## 7. Goals and modifiers
 
@@ -173,10 +190,14 @@ Freeform will return as an optional per-workshop mode **with its own prefix-free
 - The exact queueing rule for walkers waiting behind each other.
 - Retheme names for the remaining concepts (shrines, totems, hand-offs, rail).
 
-Settled: no mastery levels; days are independent; walkers never turn back and act only on arrival; maypoles for expansion; gems; altars; art direction (§10).
+Settled: no recipe levels in this version (§6); days are independent; walkers never turn back and act only on arrival; maypoles for expansion; gems; altars; art direction (§10).
 
 ## 10. Art direction [D]
 
-- Simple, friendly, cartoonish line art in a 3D isometric view.
-- Flat colour fills with a dark ink outline (currently `INK` in `apps/web/src/game/palette.ts`), rounded shapes, and a soft palette: snow, spring grass, warm browns.
-- The current drawings are placeholders in this style, drawn from code; the art pass replaces them.
+[ART.md](ART.md) lists every drawing, says how they reach the screen, and what those not in the game yet are waiting for.
+
+- A colouring book in a 3D isometric view: friendly, simple, chunky shapes with a bold plum outline (`INK` in `apps/web/src/game/palette.ts`), filled with watercolour. When in doubt, leave a detail out.
+- Frozen land is blank paper with faint pencil lines. Claimed land is painted in its player's green, with a bold line around it. Player colours are on kerchiefs, doors, flags, signs and maypoles. There are eight, which colour-blind players can tell apart too.
+- Frozen resources have the shape they will have once thawed, drawn in one coloured pencil each: tan shrubs, grey rocks, blue puddles, green clover, violet veins. They are paler than anything on claimed land, but easy to tell apart even at the widest zoom, because players read them to decide where to expand. A frozen vein never hints at a gem: that depends on who claims it.
+- Roads and rails are drawn from the ways that groundhogs and carts really take, so what looks joined is joined. A side road curves into the one it joins, and lanes side by side stay apart.
+- Everything is drawn from code in `apps/web/src/game/art/`, and the interface shows the same drawings on scraps of paper. Every good, resource and building needs a drawing (`apps/web/test/art.test.ts`).

@@ -4,6 +4,7 @@ A non-commercial fan tribute to Spry Fox and Sparkypants' 2013 co-op factory gam
 
 - `docs/PLAN.md`: architecture and phases
 - `docs/RULES.md`: draft rules spec
+- `docs/ART.md`: every sprite, and how it is drawn
 - `docs/research/`: analysis of archived source material
 - `inspiration/`: archived reference material, kept locally and not published here
 - `tools/research/`: analysis scripts
