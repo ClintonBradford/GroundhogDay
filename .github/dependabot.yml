@@ -25,5 +25,8 @@ updates:
       interval: weekly
     open-pull-requests-limit: 10
     groups:
+      # Storybook's packages only work together in the same version.
+      storybook:
+        patterns: [storybook, '@storybook/*']
       minor-and-patch:
         update-types: [minor, patch]

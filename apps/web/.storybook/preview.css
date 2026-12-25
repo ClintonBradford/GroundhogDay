@@ -1,0 +1,50 @@
+/* The game's page never scrolls; these do. */
+html,
+body {
+  height: auto;
+  overflow: auto;
+}
+
+.shelf h2 {
+  margin: 20px 0 10px;
+}
+
+.shelf > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px 18px;
+}
+
+.drawing {
+  display: inline-block;
+  margin: 0;
+  text-align: center;
+}
+
+.drawing.cut-off {
+  outline: 4px solid red;
+}
+
+.railway p {
+  max-width: 900px;
+}
+
+.railway > div:not(.map) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.railway .button:not([aria-pressed='true']) {
+  background: var(--paper);
+}
+
+.railway .map {
+  height: 620px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+}

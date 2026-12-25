@@ -10,6 +10,8 @@
     "dev:web": "vite dev --port 3000",
     "build": "vite build",
     "preview": "vite preview",
+    "storybook": "storybook dev --port 6006 --no-open",
+    "build:storybook": "storybook build --output-dir dist/client/storybook",
     "start": "node server.mjs",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc -p ."
@@ -31,10 +33,13 @@
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
+    "@storybook/addon-docs": "^11.1.0",
+    "@storybook/tanstack-react": "^11.1.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.1",
     "convex-test": "^0.0.76",
+    "storybook": "^11.1.0",
     "typescript": "^7.1.2",
     "vite": "^8.0.0"
   }

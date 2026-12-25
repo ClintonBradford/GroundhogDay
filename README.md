@@ -17,6 +17,7 @@ Everything runs through `pnpm`, which downloads the pinned Node version into the
 ```sh
 pnpm install
 pnpm dev          # local Convex backend + web app at http://localhost:3000
+pnpm storybook    # every drawing, and a demo railway to paint on, at http://localhost:6006
 pnpm test         # simulation, content, web and Convex function tests
 pnpm typecheck
 pnpm lint
