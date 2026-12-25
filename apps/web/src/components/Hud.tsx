@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_GEM } from '@groundhog/content';
-import { altarFilled, altarMelted, builtBy, NONE, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
+import { altarFilled, altarMelted, builtAt, builtBy, NONE, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
 import { bookSprite } from '#/game/art/icons.ts';
@@ -139,7 +139,7 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
         )}
       </div>
 
-      {selected !== null && w.entities[selected] && <Inspector game={game} id={selected} onClose={() => onSelect(null)} />}
+      {selected !== null && w.entities[selected] && <Inspector game={game} history={history} id={selected} onClose={() => onSelect(null)} />}
 
       {recent.length > 0 && (
         <div className="toasts">
@@ -341,13 +341,15 @@ function Altars({ w }: { w: World }) {
   );
 }
 
-function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClose: () => void }) {
+function Inspector({ game, history, id, onClose }: { game: GameSource; history: DemolishHistory; id: number; onClose: () => void }) {
   const w = game.world;
   const e = w.entities[id]!;
   const c = w.content;
   const name = (goodIdx: number) => c.src.goods[goodIdx]!.name;
   const title = e.kind === 'node' ? c.nodes.get(e.def)!.name : c.buildings.get(e.def)!.name;
   const mine = e.owner === game.player;
+  /** What demolishing it would remove; null if it isn't the player's to demolish. */
+  const built = builtAt(w, game.player, e.x, e.y);
   const recipes = c.src.recipes.filter((r) => r.inputs.length <= e.slots.length);
   const inputName = (i: string) => (i === ANY_GEM ? 'any gem' : c.src.goods.find((g) => g.id === i)!.name);
   const def = e.kind === 'node' ? null : c.buildings.get(e.def)!;
@@ -421,11 +423,12 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
           {e.output !== NONE && <p className="muted">{name(e.output)} is waiting; no inputs until it is collected.</p>}
         </>
       )}
-      {mine && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower') && (
+      {built && (
         <button
           className="danger"
           onClick={() => {
             game.submit({ type: 'demolish', player: game.player, id });
+            history.record(built);
             onClose();
           }}
         >
