@@ -194,6 +194,10 @@ Settled: no recipe levels in this version (§6); days are independent; walkers n
 
 ## 10. Art direction [D]
 
-- Simple, friendly, cartoonish line art in a 3D isometric view.
-- Flat colour fills with a dark ink outline (currently `INK` in `apps/web/src/game/palette.ts`), rounded shapes, and a soft palette: snow, spring grass, warm browns.
-- The current drawings are placeholders in this style, drawn from code; the art pass replaces them.
+[ART.md](ART.md) lists every drawing, says how they reach the screen, and what those not in the game yet are waiting for.
+
+- A colouring book in a 3D isometric view: friendly, simple, chunky shapes with a bold plum outline (`INK` in `apps/web/src/game/palette.ts`), filled with watercolour. When in doubt, leave a detail out.
+- Frozen land is blank paper with faint pencil lines. Claimed land is painted in its player's green, with a bold line around it. Player colours are on kerchiefs, doors, flags, signs and maypoles. There are eight, which colour-blind players can tell apart too.
+- Frozen resources have the shape they will have once thawed, drawn in one coloured pencil each: tan shrubs, grey rocks, blue puddles, green clover, violet veins. They are paler than anything on claimed land, but easy to tell apart even at the widest zoom, because players read them to decide where to expand. A frozen vein never hints at a gem: that depends on who claims it.
+- Roads and rails are drawn from the ways that groundhogs and carts really take, so what looks joined is joined. A side road curves into the one it joins, and lanes side by side stay apart.
+- Everything is drawn from code in `apps/web/src/game/art/`, and the interface shows the same drawings on scraps of paper. Every good, resource and building needs a drawing (`apps/web/test/art.test.ts`).

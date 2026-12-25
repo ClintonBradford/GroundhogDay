@@ -3,11 +3,15 @@ import { ANY_GEM } from '@groundhog/content';
 import { altarFilled, altarMelted, builtBy, NONE, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
-import { goodColour } from '#/game/palette.ts';
+import { bookSprite } from '#/game/art/icons.ts';
+import { statueSprite } from '#/game/art/buildings.ts';
+import { altarState } from '#/game/scene.ts';
 import { sameTool, TOOLS, type Tool } from '#/game/tools.ts';
 import { Burrowpedia } from './Burrowpedia.tsx';
 import { ToolIcon } from './Icons.tsx';
+import { GoodIcon, Nut, Picture } from './Picture.tsx';
 
+const BOOK = [{ art: bookSprite, x: 0, y: 0 }];
 const ARROWS = ['↑ north', '→ east', '↓ south', '← west'];
 const SPEEDS = [
   { label: '⏸', value: 0 },
@@ -48,12 +52,17 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
     <>
       <div className="hud-top">
         <div className="panel sky" title={isNight ? 'Night' : `Day ${day}`}>
-          <svg width="96" height="40" viewBox="0 0 96 40">
-            <path d="M6 36 A42 30 0 0 1 90 36" fill="none" stroke="#ffffff88" strokeWidth="2" />
-            {!isNight ? (
-              <circle cx={48 - 42 * Math.cos(Math.PI * daylight)} cy={36 - 30 * Math.sin(Math.PI * daylight)} r="6" fill="#ffca28" />
+          <svg width="96" height="46" viewBox="0 0 96 46" aria-hidden="true">
+            <path d="M10 43 A38 29 0 0 1 86 43" className="arc" />
+            {isNight ? (
+              <path d="M52 5 A10 10 0 1 0 58 20 A8.6 8.6 0 0 1 52 5 Z" className="moon" />
             ) : (
-              <circle cx="48" cy="12" r="6" fill="#e0e0ff" />
+              <g transform={`translate(${48 - 38 * Math.cos(Math.PI * daylight)} ${43 - 29 * Math.sin(Math.PI * daylight)})`} className="sun">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <path key={i} d="M9.4 0 L12.4 0" transform={`rotate(${i * 45})`} />
+                ))}
+                <circle r="6.6" />
+              </g>
             )}
           </svg>
           <div>
@@ -74,8 +83,8 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
         )}
         <Altars w={w} />
         {game.status && <div className="panel status">{game.status}</div>}
-        <button className="panel" onClick={() => setPedia(true)}>
-          📖 Burrowpedia
+        <button className="panel open-pedia" onClick={() => setPedia(true)}>
+          <Picture parts={BOOK} width={36} height={28} /> Burrowpedia
         </button>
       </div>
 
@@ -86,13 +95,13 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
           return (
             <label key={t.key} className={`tool${sameTool(t.tool, tool) ? ' on' : ''}`} title={t.hint}>
               <input type="radio" name="tool" checked={sameTool(t.tool, tool)} onChange={() => onTool(t.tool)} />
-              <ToolIcon tool={t.tool} />
+              <ToolIcon tool={t.tool} w={w} player={game.player} />
               <span className="tool-label">
                 <kbd>{t.key}</kbd> {t.label}
               </span>
               {price !== null && (
                 <span className={`price${price > p.money ? ' short' : ''}`} title={price > p.money ? "You can't afford this yet" : 'Price of the next one'}>
-                  🌰 {fmt(price)}
+                  <Nut size={18} /> {fmt(price)}
                 </span>
               )}
             </label>
@@ -185,7 +194,9 @@ function Money({ game }: { game: GameSource }) {
   return (
     <div className="money-wrap" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <button className={`panel money${pinned ? ' pinned' : ''}`} onClick={() => setPinned((v) => !v)} aria-expanded={open} title="Click to keep the breakdown open">
-        <strong>🌰 {fmt(p.money)}</strong>
+        <strong>
+          <Nut size={28} /> {fmt(p.money)}
+        </strong>
         <div className="muted">
           +{fmt(day.income[game.player]!)} per day · yesterday +{fmt(p.lastDayIncome)}
         </div>
@@ -201,7 +212,7 @@ function Money({ game }: { game: GameSource }) {
                 {rows.map((r) => (
                   <tr key={`${r.altar ? 'a' : 's'}${r.good}`}>
                     <td>
-                      <span className="dot" style={{ background: hex(goodColour(w.content.goodIds[r.good]!)) }} /> {w.content.src.goods[r.good]!.name}
+                      <GoodIcon good={w.content.goodIds[r.good]!} /> {w.content.src.goods[r.good]!.name}
                       {r.altar && <span className="muted"> to altars, +{bonus}%</span>}
                     </td>
                     <td className="num">{r.n} ×</td>
@@ -246,8 +257,13 @@ function NodeTip({ w, e, x, y }: { w: World; e: Entity; x: number; y: number }) 
     <div className="panel tooltip" style={{ left: x + 16, top: y + 16 }} role="tooltip">
       <strong>{def.name}</strong>
       <div>
-        {good !== null && good !== NONE && <span className="dot" style={{ background: hex(goodColour(w.content.goodIds[good]!)) }} />} {goodName}
-        {good !== null && good !== NONE && <> · 🌰 {w.content.values[good]} each</>}
+        {good !== null && good !== NONE && <GoodIcon good={w.content.goodIds[good]!} />} {goodName}
+        {good !== null && good !== NONE && (
+          <>
+            {' '}
+            · <Nut size={18} /> {w.content.values[good]} each
+          </>
+        )}
       </div>
       <div className="muted">
         {frozen
@@ -287,7 +303,7 @@ function AltarWants({ w, e }: { w: World; e: Entity }) {
       <ul className="wants" title="Delivered today; it starts again at dawn">
         {def.wants.map((want, i) => (
           <li key={want.good} className={e.delivered[i]! >= want.count ? 'done' : ''}>
-            <span className="dot" style={{ background: hex(goodColour(want.good)) }} /> {w.content.src.goods.find((g) => g.id === want.good)!.name}{' '}
+            <GoodIcon good={want.good} /> {w.content.src.goods.find((g) => g.id === want.good)!.name}{' '}
             {e.delivered[i]}/{want.count}
           </li>
         ))}
@@ -311,12 +327,15 @@ function Altars({ w }: { w: World }) {
   const finished = altars.filter((e) => altarFilled(w, e)).length;
   const melted = altars.filter((e) => altarMelted(w, e)).length;
   return (
-    <div className="panel" title="Finish every altar in the same day to finish the world">
-      <strong>
-        🗿 {finished}/{altars.length} altars finished today
-      </strong>
-      <div className="muted">
-        {melted}/{altars.length} altars melted
+    <div className="panel altars" title="Finish every altar in the same day to finish the world">
+      <Picture parts={[{ art: statueSprite(altarState(w, altars[0]!)), x: 0, y: 0 }]} width={34} height={46} />
+      <div>
+        <strong>
+          {finished}/{altars.length} altars finished today
+        </strong>
+        <div className="muted">
+          {melted}/{altars.length} altars melted
+        </div>
       </div>
     </div>
   );
@@ -380,19 +399,24 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
           </label>
           {e.recipe && (
             <p className="muted">
-              Needs: {c.recipes.get(e.recipe)!.inputs.map(inputName).join(' + ')} · worth 🌰 {c.src.values[c.recipes.get(e.recipe)!.output]} each
+              Needs: {c.recipes.get(e.recipe)!.inputs.map(inputName).join(' + ')} · worth <Nut size={18} /> {c.src.values[c.recipes.get(e.recipe)!.output]} each
             </p>
           )}
           <div className="slots">
             {e.slots.map((g, i) => (
-              <span key={i} className="slot" title={g === NONE ? 'empty' : name(g)} style={g === NONE ? {} : { background: hex(goodColour(c.goodIds[g]!)) }} />
+              <span key={i} className="slot" title={g === NONE ? 'empty' : name(g)}>
+                {g !== NONE && <GoodIcon good={c.goodIds[g]!} size={30} />}
+              </span>
             ))}
             <span className="arrow">→</span>
-            <span
-              className="slot out"
-              title={e.output === NONE ? 'empty' : name(e.output)}
-              style={e.output === NONE ? {} : { background: hex(goodColour(c.goodIds[e.output]!)) }}
-            />
+            <span className="slot out" title={e.output === NONE ? 'empty' : name(e.output)}>
+              {e.output !== NONE ? (
+                <GoodIcon good={c.goodIds[e.output]!} size={30} />
+              ) : (
+                // What it will be, still to be coloured in.
+                e.recipe && <GoodIcon good={c.recipes.get(e.recipe)!.output} size={30} faded />
+              )}
+            </span>
           </div>
           {e.output !== NONE && <p className="muted">{name(e.output)} is waiting; no inputs until it is collected.</p>}
         </>
@@ -411,5 +435,3 @@ function Inspector({ game, id, onClose }: { game: GameSource; id: number; onClos
     </div>
   );
 }
-
-export const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;

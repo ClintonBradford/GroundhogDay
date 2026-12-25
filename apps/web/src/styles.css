@@ -1,3 +1,33 @@
+/* Scraps of drawing paper, felt pen and crayon, to go with the drawn world (docs/RULES.md §10). */
+
+/* Gaegu Bold, Latin letters only. Its licence is in fonts/gaegu-OFL.txt. */
+@font-face {
+  font-family: 'Gaegu';
+  src: url('./fonts/gaegu-bold.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+/* Gaegu has no accents. These letters come from Mali, whose licence is in fonts/mali-OFL.txt; the file is only fetched when a page has one. */
+@font-face {
+  font-family: 'Gaegu Accents';
+  src: url('./fonts/mali-accents.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+  size-adjust: 86%;
+  unicode-range: U+C0-D6, U+D8-F6, U+F8-17F;
+}
+
+:root {
+  --ink: #4a2f45;
+  --quiet: #7a6476;
+  --paper: #fffdf5;
+  --crayon: #ffdc5c;
+  /* Pen lines are never quite straight. */
+  --wonky: 225px 18px 235px 16px / 18px 225px 16px 245px;
+  --wonky-box: 26px 12px 30px 14px / 14px 28px 12px 26px;
+  --wonky-small: 16px 8px 18px 9px / 9px 18px 8px 16px;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -7,10 +37,12 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  font-family: system-ui, sans-serif;
-  font-size: 14px;
-  color: #3e2723;
-  background: #cfe3f2;
+  font-family: Gaegu, 'Gaegu Accents', ui-rounded, system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink);
+  background: var(--paper);
 }
 
 .game,
@@ -48,15 +80,31 @@ body {
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 1.2rem;
+  font-size: 1.6rem;
 }
 
 .panel {
-  background: #fffdf7ee;
-  border: 1px solid #d7ccc8;
-  border-radius: 10px;
-  padding: 8px 12px;
-  box-shadow: 0 2px 8px #0002;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--wonky);
+  padding: 8px 16px;
+  box-shadow: 3px 5px 0 #4a2f4529;
+}
+
+/* Bigger scraps have rounder corners. */
+.hud-tools.panel,
+.inspector.panel,
+.breakdown.panel,
+.pedia.panel,
+.banner.panel,
+.tooltip.panel,
+.lobby .panel {
+  border-radius: var(--wonky-box);
+}
+
+strong {
+  font-size: 1.25em;
+  line-height: 1.05;
 }
 
 button {
@@ -65,13 +113,18 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .muted {
-  color: #8d6e63;
-  font-size: 0.85em;
+  color: var(--quiet);
+  font-size: 0.92em;
 }
 
 .alert {
-  color: #b23c17;
+  color: #b8301c;
 }
 
 button.link {
@@ -81,13 +134,25 @@ button.link {
   text-decoration: underline;
 }
 
+.picture {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+/* Not here yet. */
+.picture.faded {
+  opacity: 0.35;
+  filter: grayscale(0.6);
+}
+
 .hud-top {
   position: fixed;
-  top: 10px;
-  left: 10px;
-  right: 10px;
+  top: 12px;
+  left: 12px;
+  right: 12px;
   display: flex;
-  gap: 8px;
+  gap: 12px;
   align-items: stretch;
   pointer-events: none;
 }
@@ -96,11 +161,41 @@ button.link {
   pointer-events: auto;
 }
 
-.sky {
+.hud-top strong {
+  white-space: nowrap;
+}
+
+.sky,
+.altars {
   display: flex;
-  gap: 8px;
+  gap: 12px;
   align-items: center;
-  background: linear-gradient(#90caf9ee, #e3f2fdee);
+}
+
+.sky .arc {
+  fill: none;
+  stroke: #b3a4b1;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 1 7;
+}
+
+.sky .sun,
+.sky .moon {
+  fill: #ffd13d;
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sky .moon {
+  fill: #dfe4ff;
+}
+
+.open-pedia {
+  margin-left: auto;
+  font-size: 1.25em;
 }
 
 .speeds,
@@ -112,10 +207,14 @@ button.link {
 
 .speeds label,
 .hud-tools label {
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: var(--wonky-small);
   cursor: pointer;
   user-select: none;
+}
+
+.speeds label {
+  font-size: 1.15em;
 }
 
 .speeds input,
@@ -125,38 +224,128 @@ button.link {
   pointer-events: none;
 }
 
+.speeds label:hover,
+.hud-tools label:hover {
+  background: #4a2f4512;
+}
+
+/* Coloured in with a crayon. */
 .speeds label.on,
-.hud-tools label.on {
-  background: #8b5a2b;
-  color: #fff;
+.hud-tools label.on,
+.button {
+  background: repeating-linear-gradient(-14deg, #ffd84a 0 7px, #ffe68a 7px 9px, var(--crayon) 9px 14px);
 }
 
 .speeds label:has(input:focus-visible),
-.hud-tools label:has(input:focus-visible) {
-  outline: 2px solid #1e88e5;
+.hud-tools label:has(input:focus-visible),
+button:focus-visible {
+  outline: 3px solid #3a86e0;
+  outline-offset: 1px;
 }
 
 .hud-tools {
   position: fixed;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  flex-wrap: wrap;
-  justify-content: center;
-  max-width: calc(100% - 20px);
-  flex-wrap: nowrap;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  width: fit-content;
+  margin: 0 auto;
+}
+
+.hud-tools label.tool {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 104px;
+  padding: 6px 6px 4px;
+  text-align: center;
+}
+
+.tool-label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  white-space: nowrap;
 }
 
 kbd {
-  font-size: 0.75em;
-  opacity: 0.7;
+  display: inline-grid;
+  place-items: center;
+  width: 1.45em;
+  height: 1.45em;
+  border: 2px solid var(--ink);
+  border-radius: 50% 46% 54% 48%;
+  font: inherit;
+  font-size: 0.78em;
+  line-height: 1;
+}
+
+.hud-tools .price {
+  white-space: nowrap;
+}
+
+.hud-tools .price.short {
+  color: #c62f1c;
+}
+
+.hud-tools > button,
+.danger {
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--wonky-small);
+  padding: 6px 14px;
+}
+
+.hud-tools > button {
+  flex: none;
+  max-width: 7.5em;
+}
+
+.danger,
+.hud-tools > button.danger {
+  background: repeating-linear-gradient(-18deg, #ff9d8c 0 6px, #ffb5a6 6px 9px);
+}
+
+/* Laptops: a little smaller, so that every scrap of the top bar keeps to two lines and no label runs into the next. */
+@media (max-width: 1480px) {
+  .hud-top,
+  .hud-tools {
+    font-size: 0.88em;
+  }
+
+  .hud-top {
+    gap: 8px;
+  }
+
+  .hud-top .panel,
+  .hud-tools.panel {
+    padding: 6px 12px;
+  }
+
+  .hud-tools label.tool {
+    min-width: 92px;
+  }
+}
+
+@media (max-width: 1160px) {
+  .hud-tools kbd {
+    display: none;
+  }
+
+  .tool-label {
+    white-space: normal;
+  }
 }
 
 .inspector {
   position: fixed;
-  top: 80px;
-  right: 10px;
-  width: 280px;
+  top: 96px;
+  right: 12px;
+  width: 330px;
+}
+
+.inspector p {
+  margin: 8px 0;
 }
 
 .inspector header,
@@ -167,14 +356,33 @@ kbd {
   margin-bottom: 6px;
 }
 
+/* Gone over with a green highlighter. */
+.inspector header strong,
+.pedia header strong {
+  background: linear-gradient(transparent 60%, #b8ecc0 60% 94%, transparent 94%);
+  font-size: 1.45em;
+}
+
 .inspector header button,
 .pedia header button {
   border: none;
   background: none;
+  font-size: 1.2em;
+}
+
+.field select,
+.lobby input,
+.lobby select {
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--wonky-small);
+  padding: 4px 8px;
 }
 
 .field select {
-  font: inherit;
+  max-width: 100%;
   margin-left: 4px;
 }
 
@@ -182,63 +390,68 @@ kbd {
   display: flex;
   gap: 6px;
   align-items: center;
-  margin: 8px 0;
+  margin: 10px 0;
 }
 
+/* Blue bowls for what a workshop takes and a sunny dish for what it makes, as on the map. */
 .slot {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px dashed #bcaaa4;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50% 47% 52% 49%;
+  background: repeating-linear-gradient(-32deg, #a7dcfa 0 5px, #c6e9fd 5px 8px);
 }
 
 .slot.out {
-  border-style: solid;
-  border-color: #6d4c41;
-}
-
-.danger {
-  background: #ffebee;
-  border: 1px solid #e57373;
-  border-radius: 6px;
-  padding: 4px 10px;
+  background: repeating-linear-gradient(-32deg, #ffd95a 0 5px, #ffe894 5px 8px);
 }
 
 .toasts {
   position: fixed;
-  bottom: 70px;
+  bottom: 172px;
   left: 50%;
   transform: translateX(-50%);
   display: grid;
-  gap: 4px;
+  gap: 6px;
+  justify-items: center;
 }
 
 .toast {
-  background: #4e342e;
-  color: #fff;
-  padding: 6px 12px;
-  border-radius: 8px;
+  background: #ffd9d0;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--wonky-small);
+  padding: 6px 14px;
+}
+
+.toast.good {
+  background: #cdf2b8;
 }
 
 .help {
   position: fixed;
-  bottom: 100px;
+  bottom: 144px;
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-  font-size: 0.8rem;
+  /* Readable over anything drawn behind it. */
+  text-shadow:
+    0 0 3px var(--paper),
+    0 0 3px var(--paper),
+    0 0 6px var(--paper);
 }
 
 .modal {
   position: fixed;
   inset: 0;
-  background: #0005;
+  background: #4a2f4559;
   display: grid;
   place-items: center;
 }
 
 .pedia {
-  width: min(760px, calc(100% - 20px));
+  width: min(820px, calc(100% - 20px));
   max-height: calc(100% - 40px);
   overflow: auto;
 }
@@ -251,50 +464,55 @@ kbd {
 .pedia th,
 .pedia td {
   text-align: left;
-  padding: 4px 6px;
-  border-bottom: 1px solid #efebe9;
-  vertical-align: top;
-}
-
-.dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+  padding: 5px 6px;
+  border-bottom: 2px dashed #d8ccd4;
   vertical-align: middle;
 }
 
+.pedia td:first-child,
+.pedia .input,
+.pedia .worth {
+  white-space: nowrap;
+}
+
 .lobby {
-  max-width: 640px;
-  margin: 40px auto;
-  padding: 0 16px;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 40px 16px;
   display: grid;
-  gap: 12px;
+  align-content: start;
+  gap: 16px;
   height: 100%;
   overflow: auto;
 }
 
 .lobby h1 {
+  display: flex;
+  gap: 14px;
+  align-items: center;
   margin: 0;
+  font-size: 3rem;
 }
 
 .lobby h2 {
   margin: 0 0 6px;
-  font-size: 1.1rem;
+  font-size: 1.5rem;
 }
 
-.lobby input,
-.lobby select {
-  font: inherit;
+.lobby p {
+  margin: 8px 0;
+}
+
+.lobby a:not(.button) {
+  color: #2f6fc0;
 }
 
 .button {
   display: inline-block;
-  background: #8b5a2b;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  padding: 6px 14px;
+  color: inherit;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--wonky-small);
+  padding: 6px 16px;
   text-decoration: none;
 }
 
@@ -307,64 +525,29 @@ kbd {
   align-self: center;
 }
 
-.toast.good {
-  background: #2e7d32;
-}
-
 .banner {
   position: absolute;
-  top: 90px;
+  top: 100px;
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
-  max-width: 460px;
+  max-width: 480px;
 }
 
 .wants {
   list-style: none;
   margin: 4px 0;
   padding: 0;
+  display: grid;
+  gap: 3px;
 }
 
 .wants li.done {
-  text-decoration: line-through;
-  opacity: 0.6;
+  color: #3a7d38;
 }
 
-.wants .dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1px solid #3b2a20;
-}
-
-.hud-tools label.tool {
-  display: grid;
-  justify-items: center;
-  gap: 1px;
-  min-width: 64px;
-  padding: 3px 4px;
-  text-align: center;
-  font-size: 0.85rem;
-}
-
-.hud-tools label.tool .icon {
-  display: block;
-}
-
-.hud-tools .price {
-  font-size: 0.75rem;
-  opacity: 0.85;
-}
-
-.hud-tools .price.short {
-  color: #c62828;
-  opacity: 1;
-}
-
-.hud-tools label.on .price.short {
-  color: #ffcdd2;
+.wants li.done::after {
+  content: ' ✓';
 }
 
 .money-wrap {
@@ -372,69 +555,48 @@ kbd {
 }
 
 button.money {
+  height: 100%;
   text-align: left;
-  font: inherit;
-  cursor: pointer;
 }
 
 button.money.pinned {
-  outline: 2px solid #8b5a2b;
+  background: #fff3c4;
 }
 
 .breakdown {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   left: 0;
-  min-width: 280px;
+  min-width: 340px;
   z-index: 5;
 }
 
 .breakdown table {
   width: 100%;
   border-collapse: collapse;
-  margin: 4px 0;
+  margin: 6px 0;
 }
 
 .breakdown td {
-  padding: 2px 4px;
+  padding: 3px 4px;
 }
 
 .breakdown td.num {
   text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 
 .breakdown tfoot td {
-  border-top: 1px solid #d7ccc8;
-  font-weight: bold;
-}
-
-.breakdown .dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1px solid #4a3426;
+  border-top: 2.5px solid var(--ink);
 }
 
 .small {
-  font-size: 0.8rem;
-  margin: 4px 0 0;
+  font-size: 0.92em;
+  margin: 6px 0 0;
 }
 
 .tooltip {
   position: fixed;
-  pointer-events: none;
   z-index: 10;
-  padding: 6px 10px;
-  max-width: 260px;
-  font-size: 0.9rem;
-}
-
-.tooltip .dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1px solid #4a3426;
+  padding: 8px 14px;
+  max-width: 300px;
 }

@@ -1,66 +1,48 @@
-/**
- * Placeholder colours until the art pass. The intended style (RULES §10) is simple, friendly cartoon line
- * art in 3D isometric: flat fills with a dark ink outline.
- */
-export const INK = 0x4a3426;
+/** The colours of the drawn world (RULES §10): bright watercolours on cream paper, outlined in plum ink. */
+export const INK = 0x4a2f45;
+export const PAPER = 0xfffcf4;
 
+/** Each player's own colour: neckerchiefs, doors, mats, signs and maypoles. Eight that colour-blind players can tell apart too. */
+export const ownerColours = [0xf4502f, 0x3a6fd0, 0xffbe2e, 0xaa6af2, 0x52e0d4, 0xf08fbc, 0x429a5a, 0x40386e];
+export const ownerColour = (player: number) => ownerColours[player % ownerColours.length]!;
+
+/** Soft violet shadows, falling away from the light at the upper left. */
+export const SHADOW = { color: 0x3d3a8c, alpha: 0.24 };
+
+/** Marks over the map, and the light of the night. */
 export const colours = {
-  sky: 0xcfe3f2,
-  snow: 0xeef4fa,
-  snowEdge: 0xd8e4ef,
-  grass: 0x9ccc65,
-  grassAlt: 0x93c25e,
-  grassEdge: 0x7cab4a,
-  dirt: 0xa47148,
-  flagstone: 0xa9a59c,
-  burrow: 0x8d6e63,
-  burrowTop: 0xa1887f,
-  home: 0x6d4c41,
-  workshop: 0xc9a66b,
-  workshopTop: 0xe0c48c,
-  pole: 0xf6e7c8,
-  ribbons: [0xf06292, 0x4fc3f7, 0xffd54f],
-  altar: 0x90a4ae,
-  altarTop: 0xcfd8dc,
-  ice: 0xe3f2fd,
-  hog: 0x8b5a2b,
-  hogBelly: 0xd7b48a,
-  ghostOk: 0xffffff,
-  ghostBad: 0xff5252,
-  night: 0x1a2340,
+  selected: 0xffd83d,
+  /** Tiles of a planned building: those that take a good, that hand one out, any other, and those it cannot have. */
+  input: 0x6fc3f2,
+  output: 0xffd24d,
+  free: 0xffffff,
+  bad: 0xf0523f,
+  badTint: 0xffa79b,
+  nightGround: 0xc4d1f0,
+  night: 0xb4bdf6,
 };
 
-export const nodeColours: Record<string, number> = {
-  shrub: 0x558b2f,
-  rock: 0x8a8f98,
-  puddle: 0x64b5f6,
-  clover_patch: 0x43a047,
-  vein: 0xab47bc,
+/**
+ * Resources on frozen ground are drawn in one coloured pencil each: the colour of what they give, kept pale so
+ * they never compete with anything alive, but far enough apart to tell at a glance (RULES §10).
+ */
+export const frozenPencils: Record<string, { line: number; light: number; dark: number }> = {
+  shrub: { line: 0xa0764b, light: 0xf6e6cd, dark: 0xc99a6a },
+  rock: { line: 0x6b6f88, light: 0xe2e3ec, dark: 0x9195aa },
+  puddle: { line: 0x5a99c8, light: 0xdff4ff, dark: 0x9cd6f6 },
+  clover_patch: { line: 0x5f9d5f, light: 0xe0f4d4, dark: 0x9ccb8c },
+  vein: { line: 0xa06fbb, light: 0xf9ebfb, dark: 0xcb9fdf },
 };
 
-const goodPalette: Record<string, number> = {
-  twig: 0x8d6e63,
-  pebble: 0x9e9e9e,
-  dew: 0x4fc3f7,
-  clover: 0x66bb6a,
-  quartz: 0xf5f5f5,
-  mica: 0xb0bec5,
-  garnet: 0xc62828,
-  jasper: 0xef6c00,
-};
-
-/** Colour for a good id; crafted goods get a stable colour from their id. */
-export function goodColour(id: string): number {
-  const known = goodPalette[id];
-  if (known !== undefined) return known;
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  const hue = h % 360;
-  // HSL(hue, 65%, 55%) to RGB.
-  const s = 0.65;
-  const l = 0.55;
-  const k = (n: number) => (n + hue / 30) % 12;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  return (Math.round(f(0) * 255) << 16) | (Math.round(f(8) * 255) << 8) | Math.round(f(4) * 255);
-}
+/** Each player's land: its grass, the paint gathered at its edge, the line around it and the blades growing on it. */
+export const meadows = [
+  { grass: 0xbdea70, edge: 0xa2d75a, line: 0x5b9a45, blade: 0x549640 },
+  { grass: 0x8fead0, edge: 0x6fd5b9, line: 0x3b9787, blade: 0x37907f },
+  { grass: 0xf5ec86, edge: 0xe2d25c, line: 0xa58b34, blade: 0xa38a33 },
+  { grass: 0xd0b8f5, edge: 0xb79fe6, line: 0x7b62b8, blade: 0x7d64ba },
+  { grass: 0xc2e3ff, edge: 0xa2cdf2, line: 0x4f86b8, blade: 0x5a8fc0 },
+  { grass: 0xf8adb9, edge: 0xe98ea0, line: 0xb0526c, blade: 0xb75c74 },
+  { grass: 0x84be72, edge: 0x6aa95c, line: 0x37753f, blade: 0x37753f },
+  { grass: 0xeebc92, edge: 0xdaa074, line: 0x9a6238, blade: 0x9c663c },
+];
+export const meadow = (player: number) => meadows[player % meadows.length]!;

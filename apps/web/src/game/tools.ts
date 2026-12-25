@@ -1,6 +1,6 @@
 export type Tool =
   | { kind: 'inspect' }
-  | { kind: 'path'; path: 'dirt' | 'flagstone' }
+  | { kind: 'path'; path: string }
   | { kind: 'build'; building: string }
   | { kind: 'demolish' };
 
