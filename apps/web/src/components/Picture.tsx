@@ -43,24 +43,43 @@ function draw(parts: readonly Placed[], width: number, height: number): HTMLCanv
 /** Says all there is to know about a picture: the same name is always the same drawing. */
 const nameOf = (parts: readonly Placed[]) => parts.map((p) => `${p.art.name}@${p.x},${p.y},${p.size ?? 1}${p.flip ? ' flipped' : ''}`).join();
 
+interface PictureProps {
+  parts: readonly Placed[];
+  width: number;
+  height?: number;
+  faded?: boolean;
+  /** Paint it only once it scrolls into view, for long lists. */
+  lazy?: boolean;
+}
+
 /** The game's own drawings, as a picture in the page. Sizes are in CSS px. */
-export function Picture({ parts, width, height = width, faded = false }: { parts: readonly Placed[]; width: number; height?: number; faded?: boolean }) {
+export function Picture({ parts, width, height = width, faded = false, lazy = false }: PictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const names = nameOf(parts);
   useEffect(() => {
     const c = canvas.current!;
-    const density = Math.max(1, window.devicePixelRatio);
-    c.width = Math.round(width * density);
-    c.height = Math.round(height * density);
-    c.getContext('2d')!.drawImage(draw(parts, c.width, c.height), 0, 0);
+    const paint = () => {
+      const density = Math.max(1, window.devicePixelRatio);
+      c.width = Math.round(width * density);
+      c.height = Math.round(height * density);
+      c.getContext('2d')!.drawImage(draw(parts, c.width, c.height), 0, 0);
+    };
+    if (!lazy) return paint();
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen.disconnect();
+      paint();
+    });
+    seen.observe(c);
+    return () => seen.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [names, width, height]);
+  }, [names, width, height, lazy]);
   return <canvas ref={canvas} className={`picture${faded ? ' faded' : ''}`} style={{ width, height }} aria-hidden="true" />;
 }
 
 const alone = (art: Placed['art']) => [{ art, x: 0, y: 0 }];
 
-export const GoodIcon = ({ good, size = 26, faded }: { good: string; size?: number; faded?: boolean }) => <Picture parts={alone(goodSprite(good))} width={size} faded={faded} />;
+export const GoodIcon = ({ good, size = 26, ...rest }: { good: string; size?: number } & Pick<PictureProps, 'faded' | 'lazy'>) => <Picture parts={alone(goodSprite(good))} width={size} {...rest} />;
 
 /** The money sign. */
-export const Nut = ({ size }: { size: number }) => <Picture parts={alone(chestnutSprite)} width={size} />;
+export const Nut = ({ size, lazy }: { size: number } & Pick<PictureProps, 'lazy'>) => <Picture parts={alone(chestnutSprite)} width={size} lazy={lazy} />;

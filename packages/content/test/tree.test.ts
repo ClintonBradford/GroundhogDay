@@ -1,34 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { ANY_GEM, checkContent, starterContent } from '../src/index.ts';
-import { goodsTree } from '../src/tree.ts';
+import { ANY_GEM, canMake, chainsOf, checkContent, treeContent } from '../src/index.ts';
 
 // The promises docs/GOODS.md makes about the tree, so a tuning change that breaks one is noticed.
-const content = checkContent({ ...starterContent, ...goodsTree });
-const kind = new Map(content.goods.map((g) => [g.id, g.kind]));
-const inputs = new Map(content.recipes.map((r) => [r.output, r.inputs]));
+const content = checkContent(treeContent);
+const chains = chainsOf(content);
 const crafted = content.goods.filter((g) => g.kind === 'crafted').map((g) => g.id);
 const depths = [...new Set(crafted.map((id) => content.depth[id]!))].sort((a, b) => a - b);
 
 /** Raw goods in one unit, by material; every gem counts as 'gem'. */
 function raw(id: string): Record<string, number> {
-  if (id === ANY_GEM || kind.get(id) === 'gem') return { gem: 1 };
-  if (kind.get(id) === 'common') return { [id]: 1 };
   const total: Record<string, number> = {};
-  for (const i of inputs.get(id)!) for (const [k, n] of Object.entries(raw(i))) total[k] = (total[k] ?? 0) + n;
+  for (const [k, n] of Object.entries(chains.get(id)!.raw)) {
+    const material = content.goods.find((g) => g.id === k)?.kind === 'common' ? k : 'gem';
+    total[material] = (total[material] ?? 0) + n;
+  }
   return total;
 }
 const rawTotal = (id: string) => Object.values(raw(id)).reduce((a, b) => a + b, 0);
-
-/** Gems named anywhere in a good's chain. */
-function named(id: string): Set<string> {
-  if (kind.get(id) === 'gem') return new Set([id]);
-  return new Set((inputs.get(id) ?? []).flatMap((i) => [...named(i)]));
-}
-/** The most different gems any one recipe in a good's chain asks for. */
-const wild = (id: string): number =>
-  Math.max(0, ...(inputs.get(id) ?? []).map(wild), (inputs.get(id) ?? []).filter((i) => i === ANY_GEM).length);
 /** Different gems, and so different players, a good needs. */
-const gems = (id: string) => Math.max(wild(id), named(id).size);
+const gems = (id: string) => chains.get(id)!.gems;
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -89,5 +79,18 @@ describe('goods tree', () => {
       grand_finale: 5,
       may_day: 8,
     });
+  });
+
+  it('knows what goes into each good, all the way down', () => {
+    // Worked out by hand: a lantern is a torch and two trinkets.
+    expect(chains.get('lantern')).toEqual({ raw: { twig: 5, dew: 1, clover: 1, [ANY_GEM]: 4 }, gems: 2, named: new Set() });
+    expect(chains.get('winter_dancers')!.named).toEqual(new Set(['quartz', 'mica', 'moonstone', 'lapis']));
+    // The chain that names all eight gems, and asks for five of any kind on the way.
+    expect(chains.get('may_day')!.gems).toBe(8);
+    const winter = new Set(['quartz', 'mica', 'moonstone', 'lapis']);
+    expect(canMake(chains.get('winter_dancers')!, winter)).toBe(true);
+    // Four gems, but not the right ones.
+    expect(canMake(chains.get('spring_dancers')!, winter)).toBe(false);
+    expect(canMake(chains.get('rainbow')!, winter)).toBe(false);
   });
 });

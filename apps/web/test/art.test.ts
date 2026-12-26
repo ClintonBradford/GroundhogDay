@@ -1,6 +1,6 @@
-import { goodsTree } from '@groundhog/content/tree';
 import { createWorld } from '@groundhog/sim';
 import { describe, expect, it } from 'vitest';
+import { CONTENT } from '../convex/game';
 import { DepthMap, type Area } from '../src/game/art/contour.ts';
 import { hasDrawing } from '../src/game/art/goods.ts';
 import { raw } from '../src/game/art/goods/raw.ts';
@@ -45,11 +45,11 @@ function closest(colours: readonly number[], sight = sights.usual!): number {
 describe('the drawings', () => {
   it('cover every good, resource and building', () => {
     expect(content.goods.map((g) => g.id).filter((id) => !hasDrawing(id))).toEqual([]);
-    // The proposed goods are ready to be adopted (docs/GOODS.md). Each is drawn once, and nothing is that nobody asked for.
-    const wanted = new Set([...content.goods, ...goodsTree.goods].map((g) => g.id));
+    // Each is drawn once, and nothing is that no world asks for.
+    const wanted = new Set(Object.values(CONTENT).flatMap((set) => set.goods.map((g) => g.id)));
     expect([raw, starter, tree].flatMap(Object.keys).sort()).toEqual([...wanted].sort());
     expect(content.nodes.map((n) => n.id).filter((id) => !nodeKinds.includes(id))).toEqual([]);
-    const altars = content.buildings.filter((b) => b.kind === 'altar').map((b, i) => ({ def: b.id, x: 24 + i * 10, y: 24 }));
+    const altars = content.buildings.filter((b) => b.kind === 'altar').map((b, i) => ({ def: b.id, x: 24 + i * 4, y: 24 }));
     const w = createWorld({ content, width: 48, height: 48, seed: 1, players: [{ x: 10, y: 10 }], altars });
     // The burrow and the altars come with the world; players build the rest.
     const built = content.buildings.filter((b) => b.kind !== 'burrow' && b.kind !== 'altar').map((b) => b.id);

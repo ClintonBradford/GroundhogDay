@@ -7,7 +7,7 @@ import { bookSprite } from '#/game/art/icons.ts';
 import { statueSprite } from '#/game/art/buildings.ts';
 import { altarState } from '#/game/scene.ts';
 import { drawersOf, openWith, placeIn, type Tool } from '#/game/tools.ts';
-import { Burrowpedia } from './Burrowpedia.tsx';
+import { Burrowpedia, Inputs } from './Burrowpedia.tsx';
 import { ToolIcon } from './Icons.tsx';
 import { GoodIcon, Nut, Picture } from './Picture.tsx';
 
@@ -38,7 +38,8 @@ interface Props {
 export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSelect, hover }: Props) {
   useSyncExternalStore(game.subscribe, game.getVersion, () => 0);
   useSyncExternalStore(history.subscribe, history.getVersion, () => 0);
-  const [pedia, setPedia] = useState(false);
+  /** The open book: to read, or to choose a recipe for a workshop from. */
+  const [book, setBook] = useState<{ workshop: number | null } | null>(null);
   const w = game.world;
   const rules = w.content.src.rules;
   const phase = phaseOf(w);
@@ -82,12 +83,12 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
         )}
         <Altars w={w} />
         {game.status && <div className="panel status">{game.status}</div>}
-        <button className="panel open-pedia" onClick={() => setPedia(true)}>
+        <button className="panel open-pedia" onClick={() => setBook({ workshop: null })}>
           <Picture parts={BOOK} width={36} height={28} /> Burrowpedia
         </button>
       </div>
 
-      {selected !== null && w.entities[selected] && <Inspector game={game} history={history} id={selected} onClose={() => onSelect(null)} />}
+      {selected !== null && w.entities[selected] && <Inspector game={game} history={history} id={selected} onClose={() => onSelect(null)} onChoose={() => setBook({ workshop: selected })} />}
 
       {w.completedAt !== null && (
         <div className="banner panel">
@@ -114,7 +115,7 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
         <Toolbar game={game} history={history} used={used} onTool={onTool} rot={rot} onRotate={onRotate} />
       </div>
       {hover && w.entities[hover.id]?.kind === 'node' && <NodeTip w={w} e={w.entities[hover.id]!} x={hover.x} y={hover.y} />}
-      {pedia && <Burrowpedia game={game} onClose={() => setPedia(false)} />}
+      {book && <Burrowpedia key={book.workshop} game={game} workshop={book.workshop} onClose={() => setBook(null)} />}
     </>
   );
 }
@@ -390,7 +391,7 @@ function CraneNote({ w, e }: { w: World; e: Entity }) {
   );
 }
 
-function Inspector({ game, history, id, onClose }: { game: GameSource; history: DemolishHistory; id: number; onClose: () => void }) {
+function Inspector({ game, history, id, onClose, onChoose }: { game: GameSource; history: DemolishHistory; id: number; onClose: () => void; onChoose: () => void }) {
   const w = game.world;
   const e = w.entities[id]!;
   const c = w.content;
@@ -399,8 +400,7 @@ function Inspector({ game, history, id, onClose }: { game: GameSource; history: 
   const mine = e.owner === game.player;
   /** What demolishing it would remove; null if it isn't the player's to demolish. */
   const built = builtAt(w, game.player, e.x, e.y);
-  const recipes = c.src.recipes.filter((r) => r.inputs.length <= e.slots.length);
-  const inputName = (i: string) => (i === ANY_GEM ? 'any gem' : c.src.goods.find((g) => g.id === i)!.name);
+  const recipe = e.recipe ? c.recipes.get(e.recipe) : undefined;
   const def = e.kind === 'node' ? null : c.buildings.get(e.def)!;
 
   return (
@@ -441,25 +441,20 @@ function Inspector({ game, history, id, onClose }: { game: GameSource; history: 
       )}
       {e.kind === 'workshop' && (
         <>
-          <label className="field">
-            Recipe{' '}
-            <select
-              value={e.recipe ?? ''}
-              disabled={!mine}
-              onChange={(ev) => game.submit({ type: 'setRecipe', player: game.player, id, recipe: ev.target.value || null })}
-            >
-              <option value="">— none —</option>
-              {recipes.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {c.src.goods.find((g) => g.id === r.output)!.name} — 🌰 {c.src.values[r.output]} ({r.inputs.map(inputName).join(' + ')})
-                </option>
-              ))}
-            </select>
-          </label>
-          {e.recipe && (
-            <p className="muted">
-              Needs: {c.recipes.get(e.recipe)!.inputs.map(inputName).join(' + ')} · worth <Nut size={18} /> {c.src.values[c.recipes.get(e.recipe)!.output]} each
-            </p>
+          {recipe ? (
+            <>
+              <p className="makes">
+                Makes <GoodIcon good={recipe.output} size={30} /> <strong>{name(c.goodIndex.get(recipe.output)!)}</strong> · <Nut size={18} /> {c.src.values[recipe.output]!.toLocaleString()} each
+              </p>
+              <Inputs inputs={recipe.inputs} content={c.src} />
+            </>
+          ) : (
+            <p className="muted">It makes nothing yet.</p>
+          )}
+          {mine && (
+            <button className="button" onClick={onChoose}>
+              {recipe ? 'Change recipe' : 'Choose a recipe'}
+            </button>
           )}
           <div className="slots">
             {e.slots.map((g, i) => (
@@ -473,7 +468,7 @@ function Inspector({ game, history, id, onClose }: { game: GameSource; history: 
                 <GoodIcon good={c.goodIds[e.output]!} size={30} />
               ) : (
                 // What it will be, still to be coloured in.
-                e.recipe && <GoodIcon good={c.recipes.get(e.recipe)!.output} size={30} faded />
+                recipe && <GoodIcon good={recipe.output} size={30} faded />
               )}
             </span>
           </div>

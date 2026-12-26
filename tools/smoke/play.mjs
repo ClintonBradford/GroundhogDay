@@ -187,13 +187,60 @@ const overlay = {
 await page.keyboard.press('1');
 const overlayOk = overlay.selected === '' && overlay.mapGotIt;
 
+// Put up a small workshop on free ground, and find it a recipe in the book by what goes into it.
+const site = await page.evaluate(() => {
+  const w = window.__game.world;
+  w.players[0].money += 20_000;
+  const free = (x, y) => { const i = y * w.width + x; return w.occ[i] === -1 && w.path[i] === 0 && w.owner[i] === 0; };
+  for (let y = 20; y < 30; y++) for (let x = 20; x < 30; x++) if ([[0, 0], [1, 0], [0, 1], [1, 1]].every(([dx, dy]) => free(x + dx, y + dy))) return { x, y };
+  return null;
+});
+await page.keyboard.press('6');
+await click(site.x, site.y);
+await page.keyboard.press('1');
+await settle();
+await click(site.x, site.y);
+await page.getByRole('button', { name: 'Choose a recipe' }).click();
+await page.screenshot({ path: `${out}/4e-recipes.png` });
+const entries = page.locator('.pedia .entry');
+const offered = await entries.count();
+// However long the list, the book stays inside the window.
+const box = await page.locator('.pedia').boundingBox();
+const inWindow = box.y >= 0 && box.y + box.height <= 900;
+await page.getByRole('searchbox').fill('bedroll');
+const matches = await entries.allInnerTexts();
+await entries.filter({ hasText: 'Bedroll' }).click();
+await page.screenshot({ path: `${out}/4f-recipe.png` });
+await page.getByRole('button', { name: 'Make this here' }).click();
+await settle();
+const recipe = {
+  offered,
+  inWindow,
+  matches,
+  set: await page.evaluate(() => window.__game.world.entities.find((e) => e?.kind === 'workshop')?.recipe),
+  shown: await page.locator('.inspector').innerText(),
+};
+await page.screenshot({ path: `${out}/4g-workshop.png` });
+// One player alone can make 50 or more of the 130 goods, but none that takes more gems than one.
+const recipeOk = inWindow && offered > 50 && offered < 130 && matches.length === 1 && recipe.set === 'bedroll' && /Bedroll/.test(recipe.shown) && (await page.locator('.pedia').count()) === 0;
+
 // Inspect the burrow and open the Burrowpedia.
 await click(24, 24);
 await page.waitForTimeout(300);
 const inspector = await page.locator('.inspector').innerText().catch(() => '(no inspector)');
 await page.getByText('Burrowpedia').click();
 await page.screenshot({ path: `${out}/5-burrowpedia.png` });
+// The longest chain there is, from its ingredients on down; then a key that is the game's own, which the book keeps to itself.
+await page.getByRole('searchbox').fill('may day');
+await page.waitForTimeout(200);
+await page.screenshot({ path: `${out}/6-may-day.png` });
+const mayDay = await page.locator('.pedia .page').innerText();
+await page.locator('.pedia .page').getByRole('button', { name: 'Marching Band' }).click();
+const turned = await page.locator('.pedia .page h2').innerText();
+await page.keyboard.press('Escape');
+const book = { mayDay, turned, shut: (await page.locator('.pedia').count()) === 0 };
+const bookOk = /8 different gems|digs up/.test(mayDay) && /Marching Band/.test(turned) && book.shut;
 
-console.log(JSON.stringify({ money, incomeFlows, overlay, move, nodeTip, breakdown, toolPrices, altar, altarMelted, offerings, demolish, inspector, errors }, null, 2));
-if (!incomeFlows || !overlayOk || !moveOk || !nodeTipOk || !breakdownOk || !altarMelted || !demolishOk || errors.length) process.exitCode = 1;
+console.log(JSON.stringify({ money, incomeFlows, overlay, move, nodeTip, breakdown, toolPrices, altar, altarMelted, offerings, demolish, recipe, inspector, book, errors }, null, 2));
+if (!incomeFlows || !overlayOk || !moveOk || !nodeTipOk || !breakdownOk || !altarMelted || !demolishOk || !recipeOk || !bookOk || errors.length) process.exitCode = 1;
 await browser.close();

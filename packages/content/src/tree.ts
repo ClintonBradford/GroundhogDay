@@ -1,4 +1,7 @@
+import { railwayContent } from './railway.ts';
 import { ANY_GEM, type ContentInput } from './schema.ts';
+
+type BuildingInput = ContentInput['buildings'][number];
 
 /** A crafted good and its recipe. The sale value and depth are derived (see checkContent). */
 type Row = [id: string, name: string, inputs: string[], multiplierPct: number, description: string];
@@ -6,7 +9,7 @@ type Row = [id: string, name: string, inputs: string[], multiplierPct: number, d
 /**
  * One row per crafted good, shallowest first.
  * Goods are things and occasions, never buildings or places, so players don't look for them in the build menu.
- * Snapshots store goods by their position in the content, so once worlds use this tree, add new goods at the end.
+ * Worlds run on this tree, so it stays as it is: changes go in another set of content (apps/web/convex/game.ts).
  */
 const crafted: Row[] = [
   // Depth 1: straight from raw goods.
@@ -169,12 +172,7 @@ const crafted: Row[] = [
   ['may_day', 'May Day', ['winter_dancers', 'spring_dancers', 'marching_band', 'northern_lights', 'barbecue'], 75, 'Eight ribbons, eight burrows, one knot.'],
 ];
 
-/**
- * The proposed full goods tree, to replace the starter's goods and recipes: `{ ...starterContent, ...goodsTree }`.
- * No world uses it yet, so index.ts doesn't export it: that would add it to every player's download.
- * docs/GOODS.md explains the design, the numbers behind it and what adopting it takes.
- */
-export const goodsTree: Pick<ContentInput, 'goods' | 'recipes'> = {
+const goodsTree: Pick<ContentInput, 'goods' | 'recipes'> = {
   goods: [
     { id: 'twig', name: 'Twig', kind: 'common', value: 15, description: 'Snapped from a low branch.' },
     { id: 'pebble', name: 'Pebble', kind: 'common', value: 18, description: 'Smooth and round, perfect for a burrow wall.' },
@@ -192,4 +190,32 @@ export const goodsTree: Pick<ContentInput, 'goods' | 'recipes'> = {
     ...crafted.map(([id, name, , , description]) => ({ id, name, kind: 'crafted' as const, description })),
   ],
   recipes: crafted.map(([id, , inputs, multiplierPct]) => ({ id, output: id, inputs, multiplierPct })),
+};
+
+/** Every altar is a 3×3 block that takes goods on the tiles around its statue. */
+const altar: Pick<BuildingInput, 'kind' | 'w' | 'h' | 'roles'> = { kind: 'altar', w: 3, h: 3, roles: ['offer', 'offer', 'offer', 'offer', 'solid', 'offer', 'offer', 'offer', 'offer'] };
+
+/**
+ * Altars that want goods from the tree. A world has two, or one in practice (`layoutFor` in apps/web/convex/game.ts),
+ * and all they want has to come out of one day's harvest. For four players and up, one wants the best good that such a
+ * group can make, which takes most of what the map grows; so the other wants mostly gems, and gives back a good
+ * harvest. Rewards are placeholders until balancing.
+ */
+const altars: BuildingInput[] = [
+  { ...altar, id: 'frost_altar', name: 'Frost Altar', wants: [{ good: 'mortar', count: 4 }, { good: 'burrow_brick', count: 3 }, { good: 'hotpot', count: 2 }], reward: { salePct: 25 } },
+  { ...altar, id: 'twin_altar', name: 'Altar of the Twins', heirs: 2, wants: [{ good: 'trinket', count: 3 }, { good: 'lantern', count: 2 }], reward: { restock: 2 } },
+  { ...altar, id: 'jewel_altar', name: 'Jewel Altar', heirs: 4, wants: [{ good: 'twinkle', count: 3 }, { good: 'marbles', count: 2 }, { good: 'mosaic', count: 1 }], reward: { restock: 2 } },
+  { ...altar, id: 'thaw_altar', name: 'Thaw Altar', heirs: 4, wants: [{ good: 'early_spring', count: 1 }], reward: { salePct: 50 } },
+  { ...altar, id: 'aurora_altar', name: 'Aurora Altar', heirs: 5, wants: [{ good: 'northern_lights', count: 1 }], reward: { salePct: 50 } },
+  { ...altar, id: 'eight_altar', name: 'Altar of the Eight', heirs: 8, wants: [{ good: 'may_day', count: 1 }], reward: { salePct: 50 } },
+];
+
+/**
+ * The full goods tree, with the buildings and roads of the railway set and altars to suit.
+ * docs/GOODS.md explains the design and the numbers behind it.
+ */
+export const treeContent: ContentInput = {
+  ...railwayContent,
+  ...goodsTree,
+  buildings: [...railwayContent.buildings.filter((b) => b.kind !== 'altar'), ...altars],
 };

@@ -4,12 +4,10 @@ import type { Brush } from './brush.ts';
 import { CREAM, type Goods, leaf, PLAIN } from './goods/kit.ts';
 import { raw } from './goods/raw.ts';
 import { starter } from './goods/starter.ts';
+import { tree } from './goods/tree.ts';
 import { move, rect } from './shapes.ts';
 
-const goods: Goods = { ...raw, ...starter };
-
-/** Brings the drawings of more goods, such as those of `goods/tree.ts`. Before anything is drawn: pictures are kept. */
-export const addDrawings = (more: Goods) => void Object.assign(goods, more);
+const goods: Goods = { ...raw, ...starter, ...tree };
 
 /** A tied parcel, for goods that have no drawing yet. */
 function drawParcel(b: Brush, colour: number) {

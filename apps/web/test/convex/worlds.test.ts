@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SIM_RULES } from '@groundhog/sim';
 import { api } from '../../convex/_generated/api';
-import { NEW_WORLD_CONTENT } from '../../convex/game';
+import { MAX_SEATS, NEW_WORLD_CONTENT } from '../../convex/game';
 import { UNUSED_SEAT_MS } from '../../convex/limits';
 import type { Id } from '../../convex/_generated/dataModel';
 import { backend, newWorld, refusal, restore, signIn, type Backend } from './setup.ts';
@@ -55,7 +55,7 @@ describe('worlds.create', () => {
   it('refuses a seat count off the scale', async () => {
     const t = backend();
     const { as } = await signIn(t);
-    for (const seats of [0, 5, 1.5, NaN]) expect(await refusal(as.mutation(api.worlds.create, { name: 'x', seats }))).toMatch(/seats must be/);
+    for (const seats of [0, MAX_SEATS + 1, 1.5, NaN]) expect(await refusal(as.mutation(api.worlds.create, { name: 'x', seats }))).toMatch(/seats must be/);
   });
 });
 

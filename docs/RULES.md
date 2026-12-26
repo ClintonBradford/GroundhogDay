@@ -132,13 +132,13 @@ Freeform will return as an optional per-workshop mode **with its own prefix-free
 ## 6. Recipes and value [R]
 
 - **Value rule:** a good's value = the sum of its input values × the recipe multiplier.
-- **Raw goods:** 4 common materials, plus 1 **gem** per player drawn from a pool of about 9. Each player's gem veins yield that player's gem.
+- **Raw goods:** 4 common materials, plus 1 **gem** per player drawn from a pool of 8. Each player's gem veins yield that player's gem.
 - **Diverse-gems rule:** a recipe that asks for N gems needs N *different* gems, so multi-gem goods need several players' input.
 - **[D] Gem goods are worth more.** Anything containing a gem must be worth more than every gem-free good of the same depth. The content validator enforces this.
 - **Size of the tree:** about 130 crafted goods, 2–5 inputs each, depth 1–11.
 - **[D] No recipe levels in this version.** Every recipe has one fixed form. The original's levels are deferred (below).
 - **[D]** GroundhogDay's tree is original groundhog-themed content tuned to these statistics.
-- **Burrowpedia:** the in-game recipe browser, generated from the content data.
+- **Burrowpedia:** the in-game recipe browser, generated from the content data. Workshops choose their recipe from it ([GOODS.md](GOODS.md#finding-a-recipe)).
 
 ### Deferred: recipe levels and golden goods
 
@@ -170,7 +170,7 @@ What it would need here:
 - **Totems [W]:** 1×1 placeable modifiers, each with escalating cost. They affect nearby nodes or goods, for example +1 harvest per adjacent node, +30% value of a material and its products, or a bigger tower radius. One kind suppresses nearby nodes, which is useful for path planning.
 
 - **[D] Altars as built:**
-  - Altars are placed when the world is made, in the frozen land between players (on the torus there are two such points per pair of neighbours).
+  - Altars are placed when the world is made, in the frozen land between players (on the torus there are two such points per pair of neighbours). Which altars a world has depends on how many can play ([GOODS.md](GOODS.md#altars)).
   - An altar is melted once its centre tile is claimed, by any player's maypole. Frozen altars take nothing.
   - Groundhogs passing a melted altar leave any good it still wants, whoever they belong to. Progress is shared.
   - Deliveries follow the reconciled day: an altar shows each good on the hop the reconciled day delivers it, so with the layout as it stands it gets the same goods at the same moments every day.

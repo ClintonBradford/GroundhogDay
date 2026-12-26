@@ -1,8 +1,8 @@
 import { ANY_GEM, type ContentInput } from './schema.ts';
 
 /**
- * A small, original starter set for developing and testing the engine.
- * The full recipe tree is Phase 3 work (see docs/PLAN.md and docs/research/recipedia-analysis.md).
+ * A small, original starter set, which the first worlds run on and most engine tests use.
+ * New worlds have the full tree (tree.ts).
  */
 export const starterContent: ContentInput = {
   goods: [
