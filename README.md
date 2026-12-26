@@ -21,6 +21,7 @@ pnpm storybook    # every drawing, and a demo railway to paint on, at http://loc
 pnpm test         # simulation, content, web and Convex function tests
 pnpm typecheck
 pnpm lint
+pnpm layout packages/layouts/wins/4-seats.json  # what a layout makes, costs and lacks in a day
 pnpm smoke        # practice-mode browser test (needs pnpm dev running)
 pnpm smoke:trains # trains and cranes in a browser (needs pnpm dev running)
 pnpm smoke:mp     # two-player browser test, about 3 minutes (needs pnpm dev running)

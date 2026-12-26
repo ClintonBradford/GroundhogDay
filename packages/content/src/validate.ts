@@ -1,8 +1,11 @@
 import { ANY_GEM, Content, type ContentInput, type Recipe } from './schema.ts';
 
 export class ContentError extends Error {
-  constructor(public readonly problems: string[]) {
+  readonly problems: string[];
+
+  constructor(problems: string[]) {
     super(`Invalid content:\n- ${problems.join('\n- ')}`);
+    this.problems = problems;
   }
 }
 

@@ -13,6 +13,7 @@ const RELEASED: Record<string, number> = {
   railway: 6028828254879720,
   festival: 7263832926568985,
   tree: 5033900294500991,
+  goals: 5021229113655894,
 };
 
 const forShow = new Set(['name', 'description']);
