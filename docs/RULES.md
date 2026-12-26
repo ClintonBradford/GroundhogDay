@@ -37,7 +37,7 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
 - **[D] Days are independent.** Each dawn clears everything except what is built: walkers, workshop slots and products, and carried goods all go, and nodes restock. A day depends only on the built layout (buildings, roads and territory). Movement has no randomness, so a day with no new commands plays out exactly like the previous one, and like the reconciled day.
   - Only running totals carry over: money. Altars start again each dawn too (§7).
 
-## 3. Walkers (groundhogs, and later carts)
+## 3. Walkers (groundhogs and trains)
 
 - **Route rule [W]:** at each step, go straight ahead. If there is no path ahead, turn right. If right is blocked, turn left.
   - **[D] Groundhogs never turn back.** At a dead end they stop and stay put, so roads need loops to keep them moving.
@@ -50,8 +50,14 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
   - **[D] Walkers act only on arriving at a tile.** A walker that is standing still (at a dead end, or waiting behind another) never picks up or puts down.
   - An empty walker picks up the first good beside it, in priority order front, then right, then left.
   - A loaded walker puts its good down as soon as a valid receiver is beside it.
+  - **[D] Both on one tile.** A walker that arrives with a good drops it off first if it can. If its paws are then empty, it picks one up on the same tile. It never picks up first.
 - **Crossing [W]:** when walkers meet head-on, one hops over the other, stacking at most 2 high. Walkers going the same way do not overtake; the one behind waits. `[OPEN]` The exact queueing rule.
-- **Rail [W]:** carts run on track and emerge from stations. Track is faster than any path. Variants: slow carts, fast carts, and carts that hop so two-way track works.
+- **Trains [W, D]:** they come out of depots each morning and follow the same route rule, but keep to rails. Groundhogs keep to roads.
+  - **Speed:** a groundhog on flagstones crosses 1 tile a hop. A train and a jump train cross 2, and a fast train 4.
+  - **After every tile** a train drops off and picks up as a groundhog does, so it may do so several times in a hop.
+  - **Passing:** trains and fast trains wait while another train is in their way. Jump trains hop over oncoming trains, and oncoming trains can pass them, so a single track works both ways. Nobody overtakes.
+  - **Order within a hop [D]:** everyone moves one tile in the order they were built, then trains move on in turns, the faster ones more often.
+  - `[OPEN]` Level crossings: roads and rails can't cross yet. Cranes pass goods between them.
 
 ## 4. Map and territory
 
@@ -73,12 +79,12 @@ Costs rise linearly with each one built: the first costs C, then each next one c
 
 **[D] Demolishing:**
 - **Full refund at the latest price.** Removing anything (building or path) refunds what the next one would cost after the removal, which is the most recent price paid. Building and demolishing therefore always net to zero, in any order. For example, with maypoles at 4,000, 8,000 and 12,000, removing the first refunds 12,000, and the next one costs 12,000 again. Replacing a path with another kind refunds the old one.
-- **Clear everything** removes all of a player's holes, workshops, maypoles and paths in one go, refunding every penny. It gives a clean slate with all money earned so far.
+- **Clear everything** removes everything a player has built in one go, refunding every penny. It gives a clean slate with all money earned so far.
 - **Undo:** recent demolitions (single removals, drag strokes and clears) can be undone. Undoing rebuilds them at current prices, which come to what was refunded; anything whose spot has since been taken is skipped.
 - **Maypoles** can come down; their ground refreezes unless another burrow or maypole holds it. Territory is recomputed from all burrows and maypoles in build order, so earlier claims keep contested tiles. Taking one down is refused while any of the player's roads or buildings stand on ground that would refreeze.
 - Burrows, nodes and altars cannot be demolished.
 
-**[D] Moving:** a player's holes and workshops can be dragged to a new spot or rotated, for free. The new spot must be the player's own clear ground (it may overlap the building's old tiles). A moved workshop keeps its recipe but starts empty, and a moved hole's groundhog starts again from the new spot. Maypoles cannot be moved: contested ground belongs to the oldest claim, so a moved maypole could take a neighbour's ground from under their roads and buildings. To put one elsewhere, demolish it and build again. Paths cannot be moved.
+**[D] Moving:** a player's holes, depots, workshops and cranes can be dragged to a new spot or rotated, for free. The new spot must be the player's own clear ground (it may overlap the building's old tiles). A moved workshop keeps its recipe but starts empty, a moved crane lets go of what it holds, and a moved hole's groundhog or depot's train starts again from the new spot. Maypoles cannot be moved: contested ground belongs to the oldest claim, so a moved maypole could take a neighbour's ground from under their roads and buildings. To put one elsewhere, demolish it and build again. Paths cannot be moved.
 
 | Concept | Size | Notes |
 |---|---|---|
@@ -89,9 +95,10 @@ Costs rise linearly with each one built: the first costs C, then each next one c
 | Small workshop | 2×2 | 3 input slots, plus a 4th tile where the product waits for pickup. |
 | Large workshop | 3×3 | 5 input slots. Needed for 5-input recipes. In the original it was unlocked after 2 games. |
 | Thrifty workshop | 2×2 | Uses 2 inputs, and its output is worth ⅔ of normal. |
-| Hand-off | 1×1 | Moves a good from one walker to another, in a 180° or 90° arc. Cannot load into or out of buildings. This is how players trade. |
+| Crane | 1×1 | The original's hand-off. Takes a good from a walker on one side and gives it to a walker on another: straight across, or round a corner (one kind for each direction). It holds one good and takes a hop to swing. Cannot load into or out of buildings. This is how players trade. **[D]** Its owner earns no share for it. |
 | Fling pair | 2×2 | Throws a good to a matching fling pair in line with it. |
-| Track and station | 1×1 | Rail logistics. |
+| Rails | 1×1 | For trains only (§3). |
+| Depot | 1×1 | One train comes out each morning. There is one kind each for trains, jump trains and fast trains. The prices of the last two are placeholders. |
 | Message post | 1×1 | Chat inside the world. Can be placed in another player's territory. |
 
 - Most buildings can be rotated to four orientations.
@@ -105,8 +112,8 @@ Workshops run in **set-recipe mode**, the newer behavior:
 - **A full output tile blocks the workshop.** While a product waits on the output tile, the workshop refuses every input. It accepts inputs again once a walker picks the product up.
 - **Order within a hop [D]:**
   1. Walkers move, then drop off and pick up goods.
-  2. Workshops whose inputs are complete consume them.
-  3. Their products appear for the next hop.
+  2. Workshops whose inputs are complete consume them, and cranes swing what they were given.
+  3. Their products, and the goods the cranes hold, can be fetched from the next hop on.
 
 ### Deferred: freeform mode
 
@@ -183,12 +190,13 @@ What it would need here:
   - shared credit for goods made together (§1);
   - shared goals: altars and world-wide shrines.
 - **[D] Finding a world.** A world is private to people with its link unless its creator lists it in the lobby. A player who has built nothing a day after sitting down gives up their seat if someone else needs it.
-- Players hand goods across territory borders using hand-off buildings, rails and fling pairs.
+- Players hand goods across territory borders using cranes, and later fling pairs.
 
 ## 9. Open questions
 - Freeform mode: design a prefix-free recipe tree (deferred; section 5).
 - The exact queueing rule for walkers waiting behind each other.
-- Retheme names for the remaining concepts (shrines, totems, hand-offs, rail).
+- Level crossings between roads and rails, and prices for jump trains and fast trains.
+- Retheme names for the remaining concepts (shrines, totems).
 
 Settled: no recipe levels in this version (§6); days are independent; walkers never turn back and act only on arrival; maypoles for expansion; gems; altars; art direction (§10).
 

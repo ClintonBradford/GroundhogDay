@@ -8,6 +8,7 @@ import {
   fastForward,
   footprint,
   hashString,
+  NONE,
   packSnapshot,
   placeNode,
   projectDay,
@@ -40,6 +41,12 @@ const RECORDED: Record<number, number[]> = {
     1939598696540329, 2537371581288558, 626831449691215, 1631922900248898,
     3640389753855105, 6924364845222205,
   ],
+  2: [
+    285237763620596, 7086204314056945, 1629306243362313, 787254550498670,
+    1939598696540329, 337019233271302, 5067190587864115, 5546858649071825,
+    3638594522658289, 3330565425417874, 2620624574660899, 2284594125644849,
+    4893634953745923, 3257112815665244, 5395976086371843,
+  ],
 };
 
 const DAYS = 5;
@@ -54,6 +61,9 @@ interface Opening {
   /** Each faces a road. Facing it from outside sends groundhogs round anticlockwise, from inside clockwise. */
   homes: Array<{ at: Spot; rot: Dir; def?: string }>;
   workshops: Array<{ at: Spot; rot: Dir; recipe: string }>;
+  /** Roads for trains, and cranes between them and the others. */
+  rails?: Loop[];
+  cranes?: Array<{ at: Spot; rot: Dir; def: string }>;
 }
 
 interface Layout {
@@ -139,6 +149,53 @@ const TOGETHER: Layout = {
   ],
 };
 
+/**
+ * Goods go by road, crane and rail. The first player's jump trains share one line in both directions, past a workshop
+ * and the burrow; their slow and fast trains share another. The second player gets goods over the border by crane.
+ */
+const RAILWAY: Layout = {
+  burrows: [
+    { x: 10, y: 12 },
+    { x: 22, y: 12 },
+  ],
+  altars: [
+    { def: 'near_altar', x: 17, y: 4 },
+    { def: 'far_altar', x: 17, y: 22 },
+  ],
+  nodes: { vein: [[4, 10], [26, 7]], shrub: [[4, 11], [21, 6]], rock: [[6, 7], [9, 17]], puddle: [[4, 13]] },
+  openings: [
+    {
+      loops: [[5, 8, 7, 15]],
+      rails: [[9, 8, 15, 10], [9, 14, 14, 16]],
+      homes: [
+        { at: [6, 9], rot: 3, def: 'den' },
+        { at: [6, 13], rot: 1, def: 'den' },
+        { at: [11, 9], rot: 0, def: 'jumper' },
+        { at: [13, 9], rot: 2, def: 'jumper' },
+        { at: [10, 15], rot: 2, def: 'train' },
+        { at: [12, 15], rot: 0, def: 'express' },
+      ],
+      workshops: [{ at: [12, 6], rot: 0, recipe: 'mortar' }],
+      cranes: [
+        { at: [8, 9], rot: 1, def: 'crane' },
+        { at: [8, 15], rot: 1, def: 'crane' },
+        { at: [16, 9], rot: 1, def: 'crane' },
+      ],
+    },
+    {
+      loops: [[22, 6, 25, 8]],
+      rails: [[17, 8, 21, 10]],
+      homes: [
+        { at: [23, 7], rot: 0, def: 'den' },
+        { at: [24, 7], rot: 2, def: 'den' },
+        { at: [18, 9], rot: 2, def: 'express' },
+      ],
+      workshops: [{ at: [26, 8], rot: 0, recipe: 'charm' }],
+      cranes: [{ at: [22, 9], rot: 3, def: 'elbow' }],
+    },
+  ],
+};
+
 /** Commands that make no sense. The server turns these away, but the simulation must not trust it to. */
 const NONSENSE: Command[] = [
   { type: 'clear', player: 9 },
@@ -152,7 +209,7 @@ const NONSENSE: Command[] = [
 /** Whether a tile is on or beside anything the layout builds, so random resources stay out of its way. */
 const inLayout = (l: Layout, x: number, y: number) =>
   l.openings.some((o) => x === o.maypole?.[0] && y === o.maypole[1]) ||
-  [...l.openings.flatMap((o) => o.loops), ...(l.later ? [l.later.loop] : [])].some(([x0, y0, x1, y1]) => x >= x0 - 1 && x <= x1 + 1 && y >= y0 - 1 && y <= y1 + 1);
+  [...l.openings.flatMap((o) => [...o.loops, ...(o.rails ?? [])]), ...(l.later ? [l.later.loop] : [])].some(([x0, y0, x1, y1]) => x >= x0 - 1 && x <= x1 + 1 && y >= y0 - 1 && y <= y1 + 1);
 
 /** Two players who make their openings, then change things at random: more to build, and second thoughts. */
 class Scenario {
@@ -162,6 +219,8 @@ class Scenario {
   readonly refused = new Set<string>();
   readonly sold = new Set<string>();
   readonly offered = new Set<string>();
+  /** Trains that ran, empty or laden, and cranes that had something to hand on. */
+  readonly ran = new Set<string>();
   altarsFilled = 0;
   /** Ticks at which the state didn't survive being packed and unpacked. */
   readonly lost: number[] = [];
@@ -209,6 +268,12 @@ class Scenario {
       const from = w.events.length;
       step(w, cmds);
       if (w.tick % 5 === 0) marks.push(stateHash(w));
+      for (const [id, trail] of w.trails!) {
+        const { def } = w.entities[w.walkers.find((k) => k.id === id)!.home]!;
+        this.ran.add(def);
+        if (trail.some((stop) => stop.carry !== NONE)) this.ran.add(`laden ${def}`);
+      }
+      for (const e of w.entities) if (e?.kind === 'crane' && e.output !== NONE) this.ran.add(e.def);
       if (w.tick % 28 === 0) {
         const s = toSnapshot(w);
         if (JSON.stringify(unpackSnapshot(goldenContent, packSnapshot(goldenContent, s))) !== JSON.stringify(s)) this.lost.push(w.tick);
@@ -237,13 +302,15 @@ class Scenario {
     const o = openings[player]!;
     // Entity ids are given out in order: the first player's buildings, then the second's.
     let id = this.w.nextEntityId;
-    for (const before of openings.slice(0, player)) id += (before.maypole ? 1 : 0) + before.homes.length + before.workshops.length;
+    for (const before of openings.slice(0, player)) id += (before.maypole ? 1 : 0) + before.homes.length + before.workshops.length + (before.cranes?.length ?? 0);
     id += (o.maypole ? 1 : 0) + o.homes.length;
     return [
       ...(o.maypole ? [{ type: 'build', player, building: 'maypole', x: o.maypole[0], y: o.maypole[1], rot: 0 } as const] : []),
       ...o.loops.flatMap((l) => this.loop(player, 'stone', ...l)),
+      ...(o.rails ?? []).flatMap((l) => this.loop(player, 'rail', ...l)),
       ...o.homes.map(({ at: [x, y], rot, def = 'home' }): Command => ({ type: 'build', player, building: def, x, y, rot })),
       ...o.workshops.map(({ at: [x, y], rot }): Command => ({ type: 'build', player, building: 'small', x, y, rot })),
+      ...(o.cranes ?? []).map(({ at: [x, y], rot, def }): Command => ({ type: 'build', player, building: def, x, y, rot })),
       ...o.workshops.map(({ recipe }, i): Command => ({ type: 'setRecipe', player, id: id + i, recipe })),
     ];
   }
@@ -260,7 +327,7 @@ class Scenario {
       // Often across ground that isn't theirs, or over the map's edge.
       const c = r.int(2) ? this.layout.burrows[player]! : spot;
       const [a, b] = [2 + r.int(3), 2 + r.int(3)];
-      return this.loop(player, r.int(3) ? 'stone' : 'dirt', c.x - a, c.y - b, c.x + a, c.y + b);
+      return this.loop(player, r.int(3) ? 'stone' : this.layout === RAILWAY && r.int(2) ? 'rail' : 'dirt', c.x - a, c.y - b, c.x + a, c.y + b);
     }
     if (roll < 48) return this.build(player);
     if (roll < 54) return [{ type: 'build', player, building: 'maypole', ...this.site(player, 'maypole') }];
@@ -295,7 +362,9 @@ class Scenario {
   /** A hole or a workshop beside a road. */
   private build(player: number): Command[] {
     const { w, r } = this;
-    const building = ['home', 'home', 'den', 'small', 'small', 'large'][r.int(6)]!;
+    const kinds = ['home', 'home', 'den', 'small', 'small', 'large'];
+    if (this.layout === RAILWAY) kinds.push('train', 'jumper', 'express', 'crane', 'elbow');
+    const building = kinds[r.int(kinds.length)]!;
     const build: Command = { type: 'build', player, building, ...this.site(player, building) };
     if (building !== 'small' && building !== 'large') return [build];
     return [build, { type: 'setRecipe', player, id: w.nextEntityId, recipe: ['mortar', 'charm', 'brick', 'crown'][r.int(4)]! }];
@@ -306,7 +375,9 @@ class Scenario {
     const { w, r } = this;
     const def = w.content.buildings.get(building)!;
     const roads: number[] = [];
-    w.path.forEach((p, i) => p !== 0 && w.owner[i] === player && roads.push(i));
+    // Trains go beside rails and groundhogs beside roads. The rest can go beside either.
+    const suits = (p: number) => p !== 0 && (def.kind !== 'home' || w.content.rails[p] === !!def.train);
+    w.path.forEach((p, i) => suits(p) && w.owner[i] === player && roads.push(i));
     for (let tries = roads.length && r.int(12) ? 40 : 0; tries > 0; tries--) {
       const i = roads[r.int(roads.length)]!;
       const side = r.int(4);
@@ -323,7 +394,7 @@ class Scenario {
 }
 
 describe('the simulation', () => {
-  const scenarios = [APART, TOGETHER].flatMap((layout) => Array.from({ length: 5 }, (_, i) => new Scenario(i + 1, layout)));
+  const scenarios = [APART, TOGETHER, RAILWAY].flatMap((layout) => Array.from({ length: 5 }, (_, i) => new Scenario(i + 1, layout)));
   let results: number[];
   beforeAll(() => {
     results = scenarios.map((s) => s.run());
@@ -370,5 +441,6 @@ describe('the simulation', () => {
     const completed = apart.filter((s) => s.w.completedAt !== null).length;
     expect(completed).toBeGreaterThan(0);
     expect(completed).toBeLessThan(apart.length);
+    expect(all((s) => s.ran)).toEqual(['crane', 'elbow', 'express', 'jumper', 'laden express', 'laden jumper', 'laden train', 'train']);
   });
 });

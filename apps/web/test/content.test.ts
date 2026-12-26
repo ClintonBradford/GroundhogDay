@@ -10,6 +10,7 @@ import { CONTENT } from '../convex/game';
  */
 const RELEASED: Record<string, number> = {
   starter: 3268698683931434,
+  railway: 8849699954723752,
 };
 
 const forShow = new Set(['name', 'description']);

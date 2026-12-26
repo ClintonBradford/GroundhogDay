@@ -1,7 +1,9 @@
 import { burrowSprite, glowSprite, holeSprite, maypoleSprite } from '#/game/art/buildings.ts';
+import { craneSprite, palm, swingOf } from '#/game/art/cranes.ts';
+import { goodSprite } from '#/game/art/goods.ts';
 import preview from '../.storybook/preview.tsx';
 import { Workshop } from './kit/components.tsx';
-import { shelf } from './kit/Drawing.tsx';
+import { put, shelf } from './kit/Drawing.tsx';
 import { content, plans, workshop } from './kit/pieces.ts';
 
 const meta = preview.meta({
@@ -28,4 +30,23 @@ export const InTheGame = meta.story(
     [maypoleSprite(player), 'maypole'],
     [glowSprite(), 'lamplight at night'],
   ]),
+);
+
+/** An arm that swings goods from the side it takes from to the side it gives to: straight across, or round a corner either way. */
+export const Cranes = meta.story(
+  shelf(({ player }) =>
+    (
+      [
+        ['crane', 0, 4],
+        ['right angle, clockwise', 6, 0],
+        ['right angle, anticlockwise', 2, 0],
+      ] as const
+    ).flatMap(([label, from, to]) => {
+      const swing = swingOf(from, to);
+      return Array.from({ length: Math.abs(swing) + 1 }, (_, i) => {
+        const heading = (from + Math.sign(swing) * i + 8) % 8;
+        return [[put(craneSprite(player, from, to, heading)), put(goodSprite('dew'), ...palm(heading), { size: 1.05 })], label] as const;
+      });
+    }),
+  ),
 );

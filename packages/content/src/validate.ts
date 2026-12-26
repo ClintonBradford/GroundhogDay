@@ -61,7 +61,14 @@ export function checkContent(input: ContentInput): CheckedContent {
       if (b.cost) problems.push(`altar "${b.id}" cannot be bought`);
       for (const want of b.wants) if (!goods.has(want.good)) problems.push(`altar "${b.id}" wants unknown good "${want.good}"`);
     } else if (b.wants.length) problems.push(`only altars want goods ("${b.id}")`);
+    if (b.train && b.kind !== 'home') problems.push(`only homes have trains ("${b.id}")`);
+    if (b.train && !content.paths.some((p) => p.rail)) problems.push(`trains from "${b.id}" have no rails to run on`);
+    if (b.kind === 'crane') {
+      if (b.w !== 1 || b.h !== 1 || b.roles[0] !== 'crane') problems.push(`crane "${b.id}" must be a single crane tile`);
+      if (!b.takes) problems.push(`crane "${b.id}" needs a side to take from`);
+    } else if (b.takes || b.roles.includes('crane')) problems.push(`"${b.id}" is not a crane`);
   }
+  for (const p of content.paths) if (p.rail && p.hops !== 1) problems.push(`rails "${p.id}" must take 1 hop: trains go at their own speed`);
   for (const n of content.nodes)
     if (n.good !== ANY_GEM && !goods.has(n.good)) problems.push(`node "${n.id}" yields unknown good "${n.good}"`);
 

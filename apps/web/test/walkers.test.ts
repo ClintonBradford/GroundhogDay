@@ -1,13 +1,13 @@
 import { checkContent } from '@groundhog/content';
-import { createWorld, step, type World } from '@groundhog/sim';
+import { applyCommand, createWorld, NONE, step, type World } from '@groundhog/sim';
 import { describe, expect, it } from 'vitest';
 import { layOut, modelRailway, plannedContent, type Legend } from '../src/game/demo.ts';
 import { traceRoutes } from '../src/game/routes.ts';
-import { buildScene, comingUp, Walkers, type Placed } from '../src/game/scene.ts';
+import { buildScene, comingUp, Cranes, Walkers, type Placed } from '../src/game/scene.ts';
 
 const HOP = 600;
 const FRAMES = 24;
-const legend: Legend = { T: ['rail_tub', 2], E: ['rail_engine', 2] };
+const legend: Legend = { T: ['depot', 2], E: ['depot_fast', 2] };
 
 function world(rows: string[]): World {
   const w = createWorld({ content: checkContent(plannedContent), width: 24, height: 24, seed: 1, players: [{ x: 18, y: 18 }], generateNodes: false });
@@ -28,22 +28,22 @@ function* film(w: World, hops: number): Generator<Placed[]> {
 }
 const of = (kind: string, parts: Placed[]) => parts.filter((p) => p.art.name.startsWith(`${kind} `));
 
-describe('groundhogs and carts', () => {
+describe('groundhogs and trains', () => {
   // Round bends, over a crossing, and through a junction.
   const course = (door: string, path: string) => [`.${door}..`, 'ddddd', 'd...d', 'd.ddd', 'ddd..'].map((row) => row.replaceAll('d', path));
 
   it.each([
-    ['a groundhog', 'hog', course('v', 'd')],
-    ['a tub', 'cart', course('T', 'r')],
-    ['an engine', 'cart', course('E', 'r')],
-  ])('%s moves on without a jump', (_, kind, rows) => {
+    // A tile is 36 px across and a hop 24 frames long, so an even speed is 1.5 px a frame for each tile; groundhogs also bounce.
+    ['a groundhog', 'hog', course('v', 'd'), 3.4],
+    ['a train', 'cart', course('T', 'r'), 2 * 2.7],
+    ['a fast train', 'cart', course('E', 'r'), 4 * 2.7],
+  ])('%s moves on without a jump', (_, kind, rows, most) => {
     let last: Placed | undefined;
     let far = 0;
     for (const parts of film(world(rows), 60)) {
       const [here, ...more] = of(kind, parts);
       expect(more).toEqual([]);
-      // A tile is 36 px across, so an even speed is 1.5 px a frame; groundhogs also bounce.
-      if (here && last) expect(Math.hypot(here.x - last.x, here.y - last.y)).toBeLessThan(kind === 'hog' ? 3.4 : 2.7);
+      if (here && last) expect(Math.hypot(here.x - last.x, here.y - last.y)).toBeLessThan(most);
       if (here && last) far += Math.hypot(here.x - last.x, here.y - last.y);
       last = here;
     }
@@ -54,6 +54,14 @@ describe('groundhogs and carts', () => {
     const lost = [...film(world(['>dd']), 6)].at(-1)!;
     expect(lost.map((p) => p.art.name)).toContain('puzzled');
     for (const parts of film(world(course('v', 'd')), 40)) expect(parts.map((p) => p.art.name)).not.toContain('puzzled');
+  });
+
+  it('shows a train with what it carries at each tile, though it crosses several in a hop', () => {
+    const w = world(['.s...', '.rrrr']);
+    expect(applyCommand(w, { type: 'build', player: 0, building: 'depot_fast', x: 4, y: 5, rot: 1 }).ok).toBe(true);
+    // It gets a twig at the first of its four tiles, a quarter into the hop.
+    const laden = [...film(w, 1)].map((parts) => of('good', parts).length);
+    expect(laden).toEqual(Array.from({ length: FRAMES }, (_, i) => (i + 1 < FRAMES / 4 ? 0 : 1)));
   });
 
   it('puts whoever lives by the rails in a cart, and everybody else on foot', () => {
@@ -77,5 +85,40 @@ describe('groundhogs and carts', () => {
     const glad = [...film(morning, 1)].at(-1)!;
     expect(of('hog', glad).filter((p) => !early.includes(p.art.name) && !painted.has(p.art.name)).length).toBeGreaterThan(3);
     expect(missing(glad)).toEqual([]);
+  });
+});
+
+describe('cranes', () => {
+  it.each([
+    ['crane', [6, 7, 0, 1, 2]],
+    ['crane_right', [0, 1, 2]],
+    ['crane_left', [4, 3, 2]],
+  ] as const)('a %s swings its arm round with a good, and back without', (def, course) => {
+    const w = world([]);
+    expect(applyCommand(w, { type: 'build', player: 0, building: def, x: 5, y: 5, rot: 1 }).ok).toBe(true);
+    const crane = w.entities[w.nextEntityId - 1]!;
+    const painted = new Set([...comingUp(w, false)].map((art) => art.name));
+    const cranes = new Cranes();
+    const standing = buildScene(w, false).cranes;
+    const at = (now: number, hop: number) => cranes.place(w, standing, { now, lastHopAt: hop * HOP, hopMs: HOP, paused: false });
+    /** Where the arm points, each time that changes over a hop. */
+    const swing = (hop: number, laden: number) => {
+      const seen: number[] = [];
+      for (let f = 0; f <= FRAMES; f++) {
+        const parts = at((hop + f / FRAMES) * HOP, hop);
+        expect(of('good', parts)).toHaveLength(laden);
+        const [{ art }] = of('crane', parts) as [Placed];
+        expect(painted).toContain(art.name);
+        const heading = Number(art.name.split(' ').at(-1));
+        if (heading !== seen.at(-1)) seen.push(heading);
+      }
+      return seen;
+    };
+    expect(swing(0, 0)).toEqual([course[0]]);
+    crane.output = w.content.goodIndex.get('twig')!;
+    expect(swing(1, 1)).toEqual(course);
+    expect(swing(2, 1)).toEqual([course.at(-1)]);
+    crane.output = NONE;
+    expect(swing(3, 0)).toEqual([...course].reverse());
   });
 });

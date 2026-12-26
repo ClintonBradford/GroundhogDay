@@ -36,7 +36,8 @@ await bob.waitForSelector('text=Burrowpedia');
 // Alice (seat 1, burrow centred on 13,13) builds a ring road and a hole. The camera starts centred on
 // her burrow at scale 1 in a 1200×800 viewport.
 const at = (x, y) => ({ x: 600 + (x - y) * 32, y: 400 + (x + y - 26) * 16 });
-await alice.keyboard.press('3');
+await alice.keyboard.press('2');
+await alice.keyboard.press('2'); // again: the next kind of path
 const ring = [];
 for (let x = 11; x <= 15; x++) ring.push([x, 11]);
 for (let y = 12; y <= 15; y++) ring.push([15, y]);

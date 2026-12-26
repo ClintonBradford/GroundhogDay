@@ -8,10 +8,10 @@ The look is set out in [RULES §10](RULES.md#10-art-direction-d): a colouring bo
 
 | | In the game | Waiting for rules or content |
 |---|---|---|
-| **Groundhogs** | 12 looks, from the front and from behind: standing, hopping, carrying, lost, glad, asleep | The hauler, with two goods on a tray; the engine driver and the springer, who ride carts |
-| **Carts** | | Tub (slow), engine (fast, with steam) and springer (hops over oncoming carts), in 8 headings, each with a shed to come out of |
-| **Paths** | Dirt track and flagstone run, in every shape a route can take | Rails in the same shapes; level crossings with either road |
-| **Buildings** | Burrow, groundhog hole, small and large workshop, maypole, two altars | Twin hole, hauler's hole, thrifty workshop, hand-off, fling pair, message post, shrine, four totems |
+| **Groundhogs** | 12 looks, from the front and from behind: standing, hopping, carrying, lost, glad, asleep | The hauler, with two goods on a tray |
+| **Trains** | Tub (ordinary), engine (fast, with steam) and springer (hops over oncoming trains), in 8 headings, each with its driver and a depot to come out of | |
+| **Paths** | Dirt track, flagstone run and rails, in every shape a route can take | Level crossings of rails with either road |
+| **Buildings** | Burrow, groundhog hole, small and large workshop, crane, maypole, two altars | Twin hole, hauler's hole, thrifty workshop, fling pair, message post, shrine, four totems |
 | **Goods** | The 15 of the starter set | The other 127 of the [goods tree](GOODS.md) |
 | **Resources** | Shrub, rock, puddle, clover patch and gem vein, from full to picked bare, and frozen | Veins of the other four gems |
 | **Player colours** | 4 | 4 more, for six and eight seats |
@@ -62,7 +62,9 @@ The layers, from the page up: ground, shadows, marks (selection and hover), dusk
 | One leaping over another | How close they are; the later one goes on top |
 | A "?" and a paw to the chin | A dead end |
 | Arms in the air | The world is complete (`completedAt`) |
-| A cart turning | 8 headings along the lane; it jolts over the ties, and an engine puffs steam while it moves |
+| A cart turning | 8 headings along the lane; it jolts over the ties, and an engine puffs steam while it moves. In a hop a train follows every tile of its trail (`World.trails`) |
+| Which cart | Ordinary trains are tubs, fast ones engines, and jump trains are on springs (`rigOf`) |
+| A crane's arm | It swings over the hop from the side it takes from, holds the good on its palm, and swings back once somebody has it (`Cranes`) |
 | Leaves, stones, drops or crystals left | The resource's `stock` |
 | A vein's colour | Its owner's gem. A frozen vein gives nothing away |
 | A workshop's sign and dishes | `recipe`, `slots` and `output` |
@@ -80,21 +82,13 @@ Least work first. The drawings are done and in Storybook; this is what is missin
 | Six and eight seats | Nothing here: colours and lands are ready. `MAX_SEATS` and `layoutFor` need the bigger maps |
 | Thrifty workshop | Content: a 2×2 workshop with the tiles `in, solid, in, out`, which is drawn right already. A rule: its product is worth ⅔ |
 | Hauler | A second good in `Walker.carry`. Then `job: 'hauler'` for the groundhog, `'hauler'` for its hole, and the two goods side by side, as `laden` in `apps/web/stories/kit/pieces.ts` has them |
-| Rails and carts | See below |
-| Hand-off | A new kind of building. `handoffSprite` has the arm at any of 8 headings between the side it takes from and the side it gives to |
+| Level crossings | A tile that belongs to both roads and rails, drawn with `crossingPieces`. The simulation has one path per tile |
 | Fling pair | A new kind of building. `flingSprite` is ready, loaded or thrown; in between, the good itself flies in an arc over its shadow |
 | Message post | A new kind of building. `messagePostSprite` has a speech bubble while there is something unread |
 | Shrine | A new kind of building. `easelSprite` shows what it wants and how much it has been given |
 | Totems | A new kind of building. `crayonSprite` for more harvest, more worth, more reach, or hush |
 
 A new kind of building goes into `BuildingDef.kind`, the simulation, and `place` and `previewBuilding` in `scene.ts`. The toolbar's icon comes from the preview.
-
-**Rails**, in steps that each work by themselves:
-
-1. **Two nets.** Today `walkable` (`packages/sim/src/step.ts`) lets anyone onto any path, so a groundhog would wander onto the line. Content must say which paths and homes are for carts; the drawings go by ids starting with `rail` until then (`isRail`, `rigOf`). With that, tubs run at the speed of flagstones.
-2. **Passing.** Only springers may hop over oncoming carts; the others have to wait. Today everybody may (`maxStack`).
-3. **Speed.** Carts that cross two tiles a hop need work in the engine ([GOODS.md](GOODS.md#longer-days-and-trains)). `roll` in `scene.ts` then has to follow a cart over both.
-4. **Level crossings.** A tile that belongs to both nets, drawn with `crossingPieces`.
 
 ## Speed
 

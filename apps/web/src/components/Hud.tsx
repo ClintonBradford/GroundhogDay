@@ -1,18 +1,19 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_GEM } from '@groundhog/content';
-import { altarFilled, altarMelted, builtAt, builtBy, cycleLength, dayOf, NONE, phaseOf, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
+import { altarFilled, altarMelted, builtAt, builtBy, craneSides, cycleLength, dayOf, NONE, phaseOf, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
 import { bookSprite } from '#/game/art/icons.ts';
 import { statueSprite } from '#/game/art/buildings.ts';
 import { altarState } from '#/game/scene.ts';
-import { sameTool, TOOLS, type Tool } from '#/game/tools.ts';
+import { drawersOf, openWith, placeIn, type Tool } from '#/game/tools.ts';
 import { Burrowpedia } from './Burrowpedia.tsx';
 import { ToolIcon } from './Icons.tsx';
 import { GoodIcon, Nut, Picture } from './Picture.tsx';
 
 const BOOK = [{ art: bookSprite, x: 0, y: 0 }];
 const ARROWS = ['↑ north', '→ east', '↓ south', '← west'];
+const SIDES = ['north', 'east', 'south', 'west'];
 const SPEEDS = [
   { label: '⏸', value: 0 },
   { label: '1×', value: 1 },
@@ -23,7 +24,8 @@ const SPEEDS = [
 interface Props {
   game: GameSource;
   history: DemolishHistory;
-  tool: Tool;
+  /** The tool in hand, and after it those used before, the latest first. */
+  used: readonly Tool[];
   onTool: (t: Tool) => void;
   rot: Dir;
   onRotate: (r: Dir) => void;
@@ -33,19 +35,17 @@ interface Props {
   hover: { id: number; x: number; y: number } | null;
 }
 
-export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSelect, hover }: Props) {
+export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSelect, hover }: Props) {
   useSyncExternalStore(game.subscribe, game.getVersion, () => 0);
   useSyncExternalStore(history.subscribe, history.getVersion, () => 0);
   const [pedia, setPedia] = useState(false);
   const w = game.world;
   const rules = w.content.src.rules;
-  const p = w.players[game.player]!;
   const phase = phaseOf(w);
   const day = dayOf(w) + 1;
   const daylight = Math.min(1, phase / rules.hopsPerDay);
   const isNight = phase >= rules.hopsPerDay;
   const recent = w.events.filter((e) => e.tick > w.tick - 8).slice(-3);
-  const fmt = (n: number) => n.toLocaleString();
 
   return (
     <>
@@ -87,68 +87,7 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
         </button>
       </div>
 
-      <div className="hud-tools panel" role="radiogroup" aria-label="Tool">
-        {TOOLS.map((t) => {
-          const price =
-            t.tool.kind === 'build' ? priceOf(w, game.player, { building: t.tool.building }) : t.tool.kind === 'path' ? priceOf(w, game.player, { path: t.tool.path }) : null;
-          return (
-            <label key={t.key} className={`tool${sameTool(t.tool, tool) ? ' on' : ''}`} title={t.hint}>
-              <input type="radio" name="tool" checked={sameTool(t.tool, tool)} onChange={() => onTool(t.tool)} />
-              <ToolIcon tool={t.tool} w={w} player={game.player} />
-              <span className="tool-label">
-                <kbd>{t.key}</kbd> {t.label}
-              </span>
-              {price !== null && (
-                <span className={`price${price > p.money ? ' short' : ''}`} title={price > p.money ? "You can't afford this yet" : 'Price of the next one'}>
-                  <Nut size={18} /> {fmt(price)}
-                </span>
-              )}
-            </label>
-          );
-        })}
-        {tool.kind === 'build' && (
-          <button onClick={() => onRotate(((rot + 1) & 3) as Dir)} title="R">
-            Facing {ARROWS[rot]}
-          </button>
-        )}
-        {tool.kind === 'demolish' && (
-          <>
-            <button
-              disabled={history.size === 0}
-              title="Ctrl+Z: rebuild what was last demolished, paying for it again"
-              onClick={() => {
-                for (const cmd of history.undo(game.player)) game.submit(cmd);
-              }}
-            >
-              ↶ Undo{history.size ? ` (${history.size})` : ''}
-            </button>
-            <button
-              className="danger"
-              title="Remove all your holes, workshops, maypoles and paths, with every penny refunded"
-              onClick={() => {
-                const items = builtBy(w, game.player);
-                if (!items.length) return;
-                history.push(items);
-                game.submit({ type: 'clear', player: game.player });
-              }}
-            >
-              Clear everything
-            </button>
-          </>
-        )}
-      </div>
-
       {selected !== null && w.entities[selected] && <Inspector game={game} history={history} id={selected} onClose={() => onSelect(null)} />}
-
-      {recent.length > 0 && (
-        <div className="toasts">
-          {recent.map((e, i) => (
-            <div key={`${e.tick}-${i}`} className={e.kind === 'rejected' ? 'toast' : 'toast good'}>
-              {describe(w, e)}
-            </div>
-          ))}
-        </div>
-      )}
 
       {w.completedAt !== null && (
         <div className="banner panel">
@@ -159,11 +98,100 @@ export function Hud({ game, history, tool, onTool, rot, onRotate, selected, onSe
         </div>
       )}
 
-      <div className="help muted">
-        Right-drag to pan · scroll to zoom · drag your buildings to move them · R rotates{game.canChangeSpeed ? ' · Space pauses' : ''}
+      <div className="hud-bottom">
+        {recent.length > 0 && (
+          <div className="toasts">
+            {recent.map((e, i) => (
+              <div key={`${e.tick}-${i}`} className={e.kind === 'rejected' ? 'toast' : 'toast good'}>
+                {describe(w, e)}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="help muted">
+          Right-drag to pan · scroll to zoom · drag your buildings to move them · R rotates{game.canChangeSpeed ? ' · Space pauses' : ''}
+        </div>
+        <Toolbar game={game} history={history} used={used} onTool={onTool} rot={rot} onRotate={onRotate} />
       </div>
       {hover && w.entities[hover.id]?.kind === 'node' && <NodeTip w={w} e={w.entities[hover.id]!} x={hover.x} y={hover.y} />}
       {pedia && <Burrowpedia game={game} onClose={() => setPedia(false)} />}
+    </>
+  );
+}
+
+/** The bottom bar, and over it the open drawer: the one that the tool in hand is from. */
+function Toolbar({ game, history, used, onTool, rot, onRotate }: Pick<Props, 'game' | 'history' | 'used' | 'onTool' | 'rot' | 'onRotate'>) {
+  const w = game.world;
+  const tool = used[0]!;
+  const { money } = w.players[game.player]!;
+  const drawers = drawersOf(w.content);
+  const open = drawers.find((d) => placeIn(d, tool) >= 0);
+  const item = open?.items[placeIn(open, tool)];
+  return (
+    <>
+      {open && item && tool.kind !== 'inspect' && (
+        <div className="panel drawer">
+          <div className="hud-tools" role="radiogroup" aria-label={open.label}>
+            {(tool.kind === 'demolish' ? [] : open.items).map((it, i) => {
+              const price = it.tool.kind === 'build' ? priceOf(w, game.player, { building: it.tool.building }) : it.tool.kind === 'path' ? priceOf(w, game.player, { path: it.tool.path }) : null;
+              return (
+                <label key={it.label} className={`tool${it === item ? ' on' : ''}`} title={it.hint}>
+                  <input type="radio" name={`tool-${open.key}`} checked={it === item} onChange={() => onTool(open.items[i]!.tool)} />
+                  <ToolIcon tool={it.tool} w={w} player={game.player} />
+                  <span className="tool-label">{it.label}</span>
+                  {price !== null && (
+                    <span className={`price${price > money ? ' short' : ''}`} title={price > money ? "You can't afford this yet" : 'Price of the next one'}>
+                      <Nut size={18} /> {price.toLocaleString()}
+                    </span>
+                  )}
+                </label>
+              );
+            })}
+            {open.turns && (
+              <button onClick={() => onRotate(((rot + 1) & 3) as Dir)} title="R">
+                Facing {ARROWS[rot]}
+              </button>
+            )}
+            {tool.kind === 'demolish' && (
+              <>
+                <button
+                  disabled={history.size === 0}
+                  title="Ctrl+Z: rebuild what was last demolished, paying for it again"
+                  onClick={() => {
+                    for (const cmd of history.undo(game.player)) game.submit(cmd);
+                  }}
+                >
+                  ↶ Undo{history.size ? ` (${history.size})` : ''}
+                </button>
+                <button
+                  className="danger"
+                  title="Remove everything you have built, with every penny refunded"
+                  onClick={() => {
+                    const items = builtBy(w, game.player);
+                    if (!items.length) return;
+                    history.push(items);
+                    game.submit({ type: 'clear', player: game.player });
+                  }}
+                >
+                  Clear everything
+                </button>
+              </>
+            )}
+          </div>
+          <div className="muted hint">{item.hint}</div>
+        </div>
+      )}
+      <div className="panel hud-tools" role="radiogroup" aria-label="Tools">
+        {drawers.map((d) => (
+          <label key={d.key} className={`tool${d === open ? ' on' : ''}`} title={d.hint}>
+            <input type="radio" name="tool" checked={d === open} onChange={() => onTool(openWith(d, used))} />
+            <ToolIcon tool={openWith(d, used)} w={w} player={game.player} />
+            <span className="tool-label">
+              <kbd>{d.key}</kbd> {d.label}
+            </span>
+          </label>
+        ))}
+      </div>
     </>
   );
 }
@@ -340,6 +368,28 @@ function Altars({ w }: { w: World }) {
   );
 }
 
+/** Where a crane takes and gives, and what it has in its hand. */
+function CraneNote({ w, e }: { w: World; e: Entity }) {
+  const { from, to } = craneSides(w, e);
+  const held = e.output === NONE ? null : w.content.src.goods[e.output]!;
+  return (
+    <>
+      <p>
+        Takes goods from groundhogs and trains on its {SIDES[from]} side, and gives them to those on its {SIDES[to]} side. It can't reach into buildings.
+      </p>
+      <p className="muted">
+        {held ? (
+          <>
+            Holding <GoodIcon good={held.id} /> {held.name} until somebody takes it.
+          </>
+        ) : (
+          'Its hand is empty.'
+        )}
+      </p>
+    </>
+  );
+}
+
 function Inspector({ game, history, id, onClose }: { game: GameSource; history: DemolishHistory; id: number; onClose: () => void }) {
   const w = game.world;
   const e = w.entities[id]!;
@@ -366,7 +416,14 @@ function Inspector({ game, history, id, onClose }: { game: GameSource; history: 
           {e.stock} left today (restocks at dawn, {c.nodes.get(e.def)!.yield} a day).
         </p>
       )}
-      {e.kind === 'home' && <p>{c.buildings.get(e.def)!.walkers} groundhog(s) come out of here each morning.</p>}
+      {e.kind === 'home' && !def!.train && <p>{def!.walkers} groundhog(s) come out of here each morning.</p>}
+      {e.kind === 'home' && def!.train && (
+        <p>
+          A train comes out of here each morning. It keeps to rails, crosses {def!.train.speed} tiles a hop, and{' '}
+          {def!.train.jumps ? 'jumps over trains that come towards it.' : 'waits while another train is in its way.'}
+        </p>
+      )}
+      {e.kind === 'crane' && <CraneNote w={w} e={e} />}
       {e.kind === 'burrow' && <p>Groundhogs sell any good they drop here.</p>}
       {e.kind === 'tower' && (
         <p>Keeps the snow melted for {def!.radius} tiles around. It can only come down once nothing of yours stands on the ground it melts.</p>

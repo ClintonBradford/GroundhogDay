@@ -29,8 +29,9 @@ export const Recipe = z.object({
  * Footprint roles, row-major for rotation 0:
  * solid: blocks movement, no interaction. in: workshop input slot. out: workshop output tile.
  * sell: accepts any good for sale. spawn: where walkers appear. offer: an altar tile that takes wanted goods.
+ * crane: takes goods from walkers on one side and gives them to walkers on another (`takes`).
  */
-export const TileRole = z.enum(['solid', 'in', 'out', 'sell', 'spawn', 'offer']);
+export const TileRole = z.enum(['solid', 'in', 'out', 'sell', 'spawn', 'offer', 'crane']);
 
 export const Cost = z.object({
   /** Cost of the first one. */
@@ -42,8 +43,11 @@ export const Cost = z.object({
 export const BuildingDef = z.object({
   id: Id,
   name: z.string(),
-  /** tower: a maypole, which melts (claims) the ground around it. altar: placed by the world, never bought. */
-  kind: z.enum(['home', 'workshop', 'burrow', 'tower', 'altar']),
+  /**
+   * tower: a maypole, which melts (claims) the ground around it. altar: placed by the world, never bought.
+   * crane: passes goods from one walker to another.
+   */
+  kind: z.enum(['home', 'workshop', 'burrow', 'tower', 'altar', 'crane']),
   w: z.number().int().min(1).max(5),
   h: z.number().int().min(1).max(5),
   roles: z.array(TileRole),
@@ -51,6 +55,17 @@ export const BuildingDef = z.object({
   cost: Cost.optional(),
   /** Walkers spawned at dawn (homes). */
   walkers: z.number().int().min(0).default(0),
+  /** On a home whose walkers are trains, which keep to rails. Left out, they are groundhogs, which keep to roads. */
+  train: z
+    .object({
+      /** Tiles it crosses in a hop. */
+      speed: z.number().int().min(1).max(8),
+      /** Whether it jumps over oncoming trains. Others wait until the rails ahead are clear. */
+      jumps: z.boolean().default(false),
+    })
+    .optional(),
+  /** On a crane: which side it takes from, in quarter turns clockwise from the side it faces, which it gives to. */
+  takes: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
   /** Territory radius in tiles (towers). */
   radius: z.number().int().min(0).default(0),
   /** Goods an altar wants delivered, and how many of each. */
@@ -70,8 +85,10 @@ export const BuildingDef = z.object({
 export const PathDef = z.object({
   id: Id,
   name: z.string(),
-  /** Hops to cross one tile. */
+  /** Hops to cross one tile. Always 1 on rails, where trains go at their own speed. */
   hops: z.number().int().min(1),
+  /** Rails are for trains only, and every other path for groundhogs only. */
+  rail: z.boolean().optional(),
   cost: Cost,
 });
 

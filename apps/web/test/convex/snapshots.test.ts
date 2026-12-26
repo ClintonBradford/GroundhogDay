@@ -266,7 +266,7 @@ describe('the completion prediction', () => {
       const worldId = await seated(t);
       const { tick } = await submit(t, worldId);
       const before = await world(t, worldId);
-      const complete = (at: number) => t.run(async (ctx) => ctx.db.patch('worlds', worldId, { [field]: at }));
+      const complete = (at: number) => t.run(async (ctx) => ctx.db.patch('worlds', worldId, { [field]: at, predictedBy: SIM_RULES }));
       // A command on the very tick it completes still comes first, as in the simulation.
       await complete(tick);
       await submit(t, worldId, 12, 11);

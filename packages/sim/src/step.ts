@@ -1,21 +1,25 @@
 import { ANY_GEM } from '@groundhog/content';
 import { applyCommand, type Command, type Scheduled } from './commands.ts';
 import { projectDay } from './ledger.ts';
-import { DX, DY, LOOK } from './geom.ts';
+import { back, DX, DY, LOOK } from './geom.ts';
 import {
   altarFilled,
   altarMelted,
   altarWant,
   bit,
+  craneSides,
   cycleLength,
+  empty,
   NONE,
   roleAt,
   slotAt,
   spawnWalkers,
   tileIndex,
+  trainOf,
   workshopAccepts,
   workshopInputs,
   type Entity,
+  type Train,
   type Walker,
   type World,
 } from './world.ts';
@@ -24,14 +28,17 @@ import {
  * Advance the world by one hop. Order within a hop (docs/RULES.md §5):
  *  1. income payout (every payoutHops), then dawn or dusk;
  *  2. this hop's commands, in server order;
- *  3. walkers, in id order: move; a walker that moved then drops off or picks up one good;
- *  4. workshops with complete inputs consume them; products are available from the next hop;
+ *  3. walkers, in id order: move; a walker that moved then drops off its good if it can, and with empty paws picks one up;
+ *     Trains then move on again, until each has crossed as many tiles as it does in a hop;
+ *  4. workshops with complete inputs consume them, and cranes swing round what they have taken; both are
+ *     available from the next hop;
  *  5. altars catch up with the reconciled day (RULES §7).
  */
 export function step(w: World, commands: readonly Command[] = []) {
   const rules = w.content.src.rules;
   const cycle = cycleLength(w);
   const phase = w.tick % cycle;
+  w.trails?.clear();
   if (phase > 0 && phase % rules.payoutHops === 0) pay(w, phase - rules.payoutHops, phase);
   if (phase === 0 && w.tick > 0) {
     // Settle the tail of the previous cycle, then roll the daily totals over.
@@ -130,12 +137,8 @@ function dawn(w: World) {
   for (const e of w.entities) {
     if (!e) continue;
     if (e.kind === 'node') e.stock = w.content.nodes.get(e.def)!.yield;
-    else if (e.kind === 'workshop') {
-      e.slots.fill(NONE);
-      e.slotBy.fill(0);
-      e.output = NONE;
-      e.outputBy = 0;
-    } else if (e.kind === 'home') spawnWalkers(w, e);
+    else if (e.kind === 'workshop' || e.kind === 'crane') empty(e);
+    else if (e.kind === 'home') spawnWalkers(w, e);
   }
 }
 
@@ -164,7 +167,7 @@ function gridFor(w: World): Grid {
 
 function moveWalkers(w: World) {
   const { path, occ, width } = w;
-  const { paths, src } = w.content;
+  const { paths, rails, topSpeed, src } = w.content;
   const { maxStack, speedupPenaltyHops } = src.rules;
   const { next, stack, heading } = gridFor(w);
   stack.fill(0);
@@ -175,18 +178,17 @@ function moveWalkers(w: World) {
     stack[i]!++;
   }
 
-  for (const k of w.walkers) {
-    if (k.cd > 0) {
-      k.cd--;
-      continue;
-    }
+  /** Take one walker a tile further, if it can go on. `round` counts the tiles the fastest train has crossed in this hop. */
+  const move = (k: Walker, train: Train | undefined, round: number) => {
     const from = k.y * width + k.x;
-    // Straight, else right, else left. Groundhogs never turn back: at a dead end they stop, so roads need loops.
+    // Straight, else right, else left. Nobody ever turns back: at a dead end they stop, so roads and rails need loops.
     for (const d of LOOK[k.dir]) {
       const to = next[from * 4 + d]!;
-      if (path[to] === 0 || occ[to] !== NONE) continue;
-      // Up to maxStack walkers share a tile (they hop on each other), but never two heading the same way.
-      if (stack[to]! >= maxStack || heading[to * 4 + d] !== 0) break;
+      if (path[to] === 0 || occ[to] !== NONE || rails[path[to]!] !== (train !== undefined)) continue;
+      // Up to maxStack walkers share a tile (they hop on each other), but never two heading the same way. Trains that
+      // can't jump need it to themselves.
+      if (stack[to]! >= (train && !train.jumps ? 1 : maxStack) || heading[to * 4 + d] !== 0) break;
+      if (train) leave(w, k, round / topSpeed);
       heading[from * 4 + k.dir]!--;
       stack[from]!--;
       heading[to * 4 + d]!++;
@@ -197,79 +199,119 @@ function moveWalkers(w: World) {
       k.y = (to - k.x) / width;
       k.dir = d;
       k.cd = hops + speedup - 1;
-      // Groundhogs only drop off or pick up on arriving at a tile, never while standing still.
+      // Walkers only drop off or pick up on arriving at a tile, never while standing still.
       interact(w, k, to, next);
+      if (train) arrive(w, k);
       break;
     }
+  };
+
+  const trains: Array<readonly [Walker, Train]> = [];
+  for (const k of w.walkers) {
+    const train = trainOf(w, k);
+    if (train && train.speed > 1) trains.push([k, train]);
+    if (k.cd > 0) k.cd--;
+    else move(k, train, 0);
   }
+  // The rest of the hop, in as many rounds as the fastest train crosses tiles. Slower ones sit some of them out.
+  for (let round = 1; round < topSpeed && trains.length; round++)
+    for (const [k, train] of trains) {
+      const tiles = (r: number) => Math.floor((r * train.speed) / topSpeed);
+      if (tiles(round) !== tiles(round - 1)) move(k, train, round);
+    }
 }
 
-/** One interaction per hop: drop the carried good if anything beside will take it, otherwise pick one up. */
+/** Note that a train sets off, for drawing it on its way. */
+function leave(w: World, k: Walker, leaves: number) {
+  const trail = w.trails?.get(k.id);
+  if (trail) trail[trail.length - 1]!.leaves = leaves;
+  else w.trails?.set(k.id, [{ x: k.x, y: k.y, dir: k.dir, carry: k.carry, leaves }]);
+}
+
+function arrive(w: World, k: Walker) {
+  w.trails?.get(k.id)!.push({ x: k.x, y: k.y, dir: k.dir, carry: k.carry, leaves: 1 });
+}
+
+/** On arriving at a tile: drop the carried good if anything beside will take it, then, with empty paws, pick one up. */
 function interact(w: World, k: Walker, at: number, next: Int32Array) {
-  if (k.carry !== NONE) {
-    for (const d of LOOK[k.dir]) {
-      const tile = next[at * 4 + d]!;
-      const id = w.occ[tile]!;
-      if (id === NONE) continue;
-      const e = w.entities[id]!;
-      const x = tile % w.width;
-      const y = (tile - x) / w.width;
-      const role = roleAt(w, e, x, y);
-      if (role === 'sell') {
-        // Every contributor, and the burrow's owner, earns the good's full value (RULES §1).
-        // Visible sales are for show; money comes from the reconciled day (see pay).
-        if (w.ledger) {
-          const by = k.carryBy | bit(e.owner);
-          const base = w.content.values[k.carry]!;
-          // Altars finished earlier today add their sale bonus (RULES §7).
-          const extra = Math.floor((base * w.saleBoost) / 100);
-          for (let p = 0; p < w.ledger.length; p++)
-            if (by & bit(p)) {
-              w.ledger[p]! += base + extra;
-              if (w.saleBonus) w.saleBonus[p]! += extra;
-              if (w.sales) w.sales[p]![k.carry] = (w.sales[p]![k.carry] ?? 0) + 1;
-            }
-        }
-        k.carry = NONE;
-        k.carryBy = 0;
-        return;
-      }
-      if (role === 'in' && e.slots[slotAt(w, e, x, y)] === NONE && workshopAccepts(w, e, k.carry)) {
-        const slot = slotAt(w, e, x, y);
-        e.slots[slot] = k.carry;
-        e.slotBy[slot] = k.carryBy;
-        k.carry = NONE;
-        k.carryBy = 0;
-        return;
-      }
-      if (role === 'offer') {
-        const want = altarWant(w, e, k.carry);
-        if (want < 0) continue;
-        // Like sales, offerings and their pay count from the reconciled day (see pay); this tallies them.
-        if (w.offerings && w.ledger) {
-          const phase = w.tick % cycleLength(w);
-          (w.offerings[e.id] ??= w.content.buildings.get(e.def)!.wants.map(() => []))[want]!.push(phase);
-          // The reconciled day's copy of the altar counts up, so it takes only what it wants in a day.
-          e.delivered[want]!++;
-          if (altarFilled(w, e)) {
-            if (w.finished) w.finished[e.id] = phase;
-            reward(w, e);
+  if (k.carry === NONE || dropOff(w, k, at, next)) pickUp(w, k, at, next);
+}
+
+/** Give the carried good to the first thing beside that takes it: ahead, right, then left. Returns whether any did. */
+function dropOff(w: World, k: Walker, at: number, next: Int32Array): boolean {
+  for (const d of LOOK[k.dir]) {
+    const tile = next[at * 4 + d]!;
+    const id = w.occ[tile]!;
+    if (id === NONE) continue;
+    const e = w.entities[id]!;
+    const x = tile % w.width;
+    const y = (tile - x) / w.width;
+    const role = roleAt(w, e, x, y);
+    if (role === 'sell') {
+      // Every contributor, and the burrow's owner, earns the good's full value (RULES §1).
+      // Visible sales are for show; money comes from the reconciled day (see pay).
+      if (w.ledger) {
+        const by = k.carryBy | bit(e.owner);
+        const base = w.content.values[k.carry]!;
+        // Altars finished earlier today add their sale bonus (RULES §7).
+        const extra = Math.floor((base * w.saleBoost) / 100);
+        for (let p = 0; p < w.ledger.length; p++)
+          if (by & bit(p)) {
+            w.ledger[p]! += base + extra;
+            if (w.saleBonus) w.saleBonus[p]! += extra;
+            if (w.sales) w.sales[p]![k.carry] = (w.sales[p]![k.carry] ?? 0) + 1;
           }
-          // A wanted good pays its value plus the altar bonus to everyone whose resources went into it.
-          const value = Math.floor((w.content.values[k.carry]! * (100 + w.content.src.rules.altarBonusPct)) / 100);
-          for (let p = 0; p < w.ledger.length; p++)
-            if (k.carryBy & bit(p)) {
-              w.ledger[p]! += value;
-              if (w.altarSales) w.altarSales[p]![k.carry] = (w.altarSales[p]![k.carry] ?? 0) + 1;
-            }
-        }
-        k.carry = NONE;
-        k.carryBy = 0;
-        return;
       }
+      k.carry = NONE;
+      k.carryBy = 0;
+      return true;
     }
-    return;
+    if (role === 'in' && e.slots[slotAt(w, e, x, y)] === NONE && workshopAccepts(w, e, k.carry)) {
+      const slot = slotAt(w, e, x, y);
+      e.slots[slot] = k.carry;
+      e.slotBy[slot] = k.carryBy;
+      k.carry = NONE;
+      k.carryBy = 0;
+      return true;
+    }
+    if (role === 'crane' && e.output === NONE && e.slots[0] === NONE && craneSides(w, e).from === back(d)) {
+      e.slots[0] = k.carry;
+      e.slotBy[0] = k.carryBy;
+      k.carry = NONE;
+      k.carryBy = 0;
+      return true;
+    }
+    if (role === 'offer') {
+      const want = altarWant(w, e, k.carry);
+      if (want < 0) continue;
+      // Like sales, offerings and their pay count from the reconciled day (see pay); this tallies them.
+      if (w.offerings && w.ledger) {
+        const phase = w.tick % cycleLength(w);
+        (w.offerings[e.id] ??= w.content.buildings.get(e.def)!.wants.map(() => []))[want]!.push(phase);
+        // The reconciled day's copy of the altar counts up, so it takes only what it wants in a day.
+        e.delivered[want]!++;
+        if (altarFilled(w, e)) {
+          if (w.finished) w.finished[e.id] = phase;
+          reward(w, e);
+        }
+        // A wanted good pays its value plus the altar bonus to everyone whose resources went into it.
+        const value = Math.floor((w.content.values[k.carry]! * (100 + w.content.src.rules.altarBonusPct)) / 100);
+        for (let p = 0; p < w.ledger.length; p++)
+          if (k.carryBy & bit(p)) {
+            w.ledger[p]! += value;
+            if (w.altarSales) w.altarSales[p]![k.carry] = (w.altarSales[p]![k.carry] ?? 0) + 1;
+          }
+      }
+      k.carry = NONE;
+      k.carryBy = 0;
+      return true;
+    }
   }
+  return false;
+}
+
+/** Take a good from the first thing beside that has one: ahead, right, then left. */
+function pickUp(w: World, k: Walker, at: number, next: Int32Array) {
   for (const d of LOOK[k.dir]) {
     const tile = next[at * 4 + d]!;
     const id = w.occ[tile]!;
@@ -283,7 +325,9 @@ function interact(w: World, k: Walker, at: number, next: Int32Array) {
       k.carryBy = bit(w.owner[tileIndex(w, e.x, e.y)]!);
       return;
     }
-    if (e.output !== NONE && roleAt(w, e, tile % w.width, Math.floor(tile / w.width)) === 'out') {
+    if (e.output === NONE) continue;
+    const role = roleAt(w, e, tile % w.width, Math.floor(tile / w.width));
+    if (role === 'out' || (role === 'crane' && craneSides(w, e).to === back(d))) {
       k.carry = e.output;
       k.carryBy = e.outputBy;
       e.output = NONE;
@@ -304,6 +348,14 @@ function nodeGood(w: World, e: Entity): number {
 
 function craft(w: World) {
   for (const e of w.entities) {
+    if (e?.kind === 'crane' && e.slots[0] !== NONE) {
+      // It has swung round. A crane only passes goods on, so its owner has no share in them.
+      e.output = e.slots[0]!;
+      e.outputBy = e.slotBy[0]!;
+      e.slots[0] = NONE;
+      e.slotBy[0] = 0;
+      continue;
+    }
     if (!e || e.kind !== 'workshop' || e.output !== NONE) continue;
     const inputs = workshopInputs(w, e);
     if (!inputs) continue;

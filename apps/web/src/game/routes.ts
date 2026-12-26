@@ -28,9 +28,6 @@ export interface Routes {
   path: Uint8Array;
 }
 
-/** Whether a path is for carts, or a building is where they come from. Carts keep to rails, and groundhogs to roads. */
-export const isRail = (id: string) => id.startsWith('rail');
-
 const ROADS = 1;
 const RAILS = 2;
 const SIDES = [0, 1, 2, 3] as const;
@@ -41,7 +38,7 @@ export function traceRoutes(w: World): Routes {
   const ways = new Uint16Array(size);
   const path = Uint8Array.from(w.path, (p, i) => (w.occ[i] === NONE ? p : 0));
   /** Which tiles can lead to each other: those with the same number, other than 0. */
-  let net = Uint8Array.from(path, (p) => (!p ? 0 : isRail(w.content.paths[p - 1]!.id) ? RAILS : ROADS));
+  let net = Uint8Array.from(path, (p) => (!p ? 0 : w.content.rails[p] ? RAILS : ROADS));
 
   /** The four tiles around every tile. */
   const around = new Int32Array(size * 4);
@@ -69,7 +66,7 @@ export function traceRoutes(w: World): Routes {
   for (const e of w.entities) {
     if (e?.kind !== 'home') continue;
     const i = tileIndex(w, e.x, e.y);
-    const on = wayOn(i, e.rot, isRail(e.def) ? RAILS : ROADS);
+    const on = wayOn(i, e.rot, w.content.trains.has(e.def) ? RAILS : ROADS);
     if (on === undefined) continue;
     ways[i] = stub(on);
     path[i] = path[step(i, on)]!;
