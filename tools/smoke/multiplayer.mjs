@@ -83,6 +83,9 @@ const probe = (page) =>
       status: g.status,
     };
   });
+// Well clear of dawn, so that both are asked about the same day.
+const midday = () => alice.waitForFunction(() => window.__game.world.tick % 164 > 20 && window.__game.world.tick % 164 < 140, null, { timeout: 60_000 });
+await midday();
 const a = await probe(alice);
 const b = await probe(bob);
 const ok = a.boundary === b.boundary && a.hash !== null && a.hash === b.hash && a.paths > 0 && a.homes === 1 && b.homes === 1;
@@ -92,7 +95,7 @@ const ok = a.boundary === b.boundary && a.hash !== null && a.hash === b.hash && 
 await alice.waitForFunction(() => window.__game.world.tick > 3 * 164, null, { timeout: 60_000 });
 await alice.reload();
 await alice.waitForSelector('text=Burrowpedia');
-await alice.waitForFunction(() => window.__game.world.tick % 164 > 20, null, { timeout: 60_000 });
+await midday();
 const a2 = await probe(alice);
 const b2 = await probe(bob);
 const serverOk = a2.boundary === b2.boundary && a2.boundary >= 3 * 164 && a2.hash !== null && a2.hash === b2.hash && !/resync/.test(b2.status);
