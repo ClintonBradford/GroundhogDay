@@ -12,7 +12,7 @@ const path = (tick: number, x: number): Scheduled => ({ tick, seq: 0, cmd: { typ
 /** A server with a command log and snapshots of it, as far as NetGame can tell. */
 function server(log: Scheduled[]) {
   const layout = layoutFor(1);
-  const first = toSnapshot(createWorld({ content, width: layout.width, height: layout.height, seed: 1, players: layout.seats, altars: layout.altars }));
+  const first = toSnapshot(createWorld({ content, ...layout, seed: 1 }));
   const snapshotAt = (tick: number) => {
     const w = fromSnapshot(content, first);
     advance(w, log, tick);

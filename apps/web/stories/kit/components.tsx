@@ -90,7 +90,7 @@ export function Workshop({ size, makes, filled, done }: WorkshopProps) {
 }
 
 interface AltarProps {
-  def: 'frost_altar' | 'twin_altar';
+  def: string;
   /** Reached by a maypole. Until then an altar stands frozen in the snow and takes nothing. */
   melted: boolean;
   /** How many goods it has been given today. */

@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./tree": "./src/tree.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "test": "vitest run",

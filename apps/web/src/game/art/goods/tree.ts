@@ -1,7 +1,4 @@
-/**
- * Everything the proposed goods tree adds (docs/GOODS.md). The game leaves it out of what players download until a
- * world uses it: then `goods.ts` can start out with all of these.
- */
+/** Everything the goods tree (docs/GOODS.md) has besides the goods of the starter set. */
 import { early } from './early.ts';
 import type { Goods } from './kit.ts';
 import { late } from './late.ts';

@@ -1,10 +1,10 @@
-# Goods tree (proposal)
+# Goods tree
 
-A full goods tree for Phase 3 of the [plan](PLAN.md): 4 common materials, 8 gems and 130 crafted goods, in chains of up to 11 steps. The names, recipes and text are original. The size, values and difficulty follow the archived original (see the [recipedia analysis](research/recipedia-analysis.md)).
+The goods of every world started since the tree was added: 4 common materials, 8 gems and 130 crafted goods, in chains of up to 11 steps. The names, recipes and text are original. The size, values and difficulty follow the archived original (see the [recipedia analysis](research/recipedia-analysis.md)).
 
-- **Where it is:** `packages/content/src/tree.ts` exports `goodsTree`, the goods and recipes of the content schema. It works with the starter's buildings, altars and rules: `checkContent({ ...starterContent, ...goodsTree })`.
-- **Status:** not in the game. Every world still uses the starter set, and the tree isn't part of what players download; see [Adopting it](#adopting-it). Every good has its drawing already ([ART.md](ART.md)).
-- **Checks:** `packages/content/test/tree.test.ts` holds the main promises below, so a tuning change that breaks one fails the tests. Each of the 130 recipes was also crafted once in the real simulation.
+- **Where it is:** `packages/content/src/tree.ts` exports `treeContent`: the tree, altars that want goods from it, and the buildings, roads and rules of the festival set. Worlds started earlier keep the content they began with.
+- **Changing it:** worlds run on it, so it is frozen like every released set. Tune it by adding another set (`apps/web/convex/game.ts`).
+- **Checks:** `packages/content/test/tree.test.ts` holds the main promises below, so a new set that breaks one fails the tests. `packages/sim/test/tree.test.ts` crafts each of the 130 recipes in the real simulation.
 
 ## Compared with the original
 
@@ -108,17 +108,34 @@ These figures are modelled: loop times measured in the engine, then each chain s
 - **Six seats leave one to spare.** Five-gem goods need any five different gems, so one player can be away.
 - **Eight seats need everyone.** A recipe has five slots, so "any gem" can never call for more than five players. The dancers get past that by naming their gems: four winter ones and four spring ones. Two teams of four each build a troupe, and May Day brings them together.
 - **The challenge is coordination, not saving up.** Making May Day once a day takes about 81 workshops and 236 groundhogs, or 10 and 30 a player. That is slightly less each than Early Spring asks of four players.
-- **There must be exactly eight gems** (the plan says about nine), so that an eight-seat world always has one of each.
+- **There must be exactly eight gems**, so that an eight-seat world always has one of each.
 - **If needing all eight proves too strict,** the alternative is "any winter gem" and "any spring gem" inputs, which would leave seats to spare. That needs a small schema and engine change.
 
-## Adopting it
+## In the game
 
-1. **Record a content version per world.** Snapshots store goods by their position in the content, so switching a running world would scramble its goods. `apps/web/convex/game.ts` already expects a version once there are two.
-2. **Export the tree from** `packages/content/src/index.ts` **and start new worlds on** `{ ...starterContent, ...goodsTree }`. Burrow Brick becomes Twig Brick and Burrow Lantern becomes Lantern. Both keep their ids, because the altars ask for them.
-3. **Retune the altars.** The Frost Altar's two Winter Feasts would take 140 raw goods instead of 14; two Hotpots take 46. A world completes only when every altar is finished on the same day, so all their wants together must fit in one harvest. One Early Spring, one Northern Lights and one May Day are natural final wants for four, six and eight seats.
-4. **Add the drawings to the game,** which leaves them out of what players download until then: in `apps/web/src/game/art/goods.ts`, start `goods` out with those of `goods/tree.ts` too. A test fails until that is done.
-5. **Make 130 recipes easy to pick from.** The workshop's recipe list is one flat menu, and descriptions are not shown anywhere yet.
-6. **For bigger worlds,** raise `MAX_SEATS` (now 4), add layouts to `layoutFor`, and mark goods that need more gems than the world has.
+### Altars
+
+A practice world has one altar and every other world two. A world is complete once all its altars are finished in the same day.
+
+| Players | Altars | They want | Most used, of an average day's harvest |
+|---|---|---|---|
+| 1 | Frost | 4 Mortar, 3 Twig Brick, 2 Hotpot | 55% of the dew |
+| 2, 3 | Frost, Twins | the same, and 3 Trinket, 2 Lantern | 48% of the dew |
+| 4, 5 | Jewel, Thaw | 3 Twinkle, 2 Marbles, 1 Mosaic, and 1 Early Spring | 77% of the twigs |
+| 6, 7 | Jewel, Aurora | the same three, and 1 Northern Lights | 58% of the dew |
+| 8 | Jewel, Eight | the same three, and 1 May Day | 84% of the twigs |
+
+- **The Frost Altar steps aside from four players up.** With Early Spring it would take 108% of an average day's dew and clover. The Jewel Altar wants mostly gems, which the big goods use least.
+- **The Jewel Altar gives every resource 2 more goods** for the rest of the day, so finishing it first makes the big one easier.
+- **Maps are picked to be able to do it.** They differ: a poor four-seat map grows only 48 twigs a day, and Early Spring takes 55. New worlds try seeds until the map grows at least 15% more of each raw good than its altars want (`fertileSeed`). Four seats need about five tries, eight need three or four, and the others nearly always one. A practice world with a seed in its link keeps that seed.
+- **Four, six and eight are the sizes to aim for.** With five or seven players the altars can do without one player's gem.
+- **`[OPEN]` Whether the big wants are fun.** The harvest is enough and the timings above are modelled, but nobody has built a chain of 10 or 11 steps yet. If they prove too hard, give a new set of content altars that want goods from depth 6 to 8.
+
+### Finding a recipe
+
+The Burrowpedia lists every good by how many steps it takes, and finds goods by name or by what goes into them. Each good has a page: its parts, what it takes from scratch, what it goes into, and which altar wants it. Goods that need gems nobody in the world digs up are greyed out, and their page says why.
+
+A workshop opens the same book to choose its recipe, showing only what it has room for and what the world's gems can make.
 
 ## The full tree
 

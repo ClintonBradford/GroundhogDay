@@ -3,7 +3,7 @@ import { ConvexError, v } from 'convex/values';
 import { createWorld, SIM_RULES } from '@groundhog/sim';
 import type { Doc, Id } from './_generated/dataModel';
 import { env, mutation, query, type QueryCtx } from './_generated/server';
-import { ACTIVITY_RESOLUTION_MS, completionTick, contentId, contentOf, DEFAULT_HOP_MS, layoutFor, MAX_SEATS, NEW_WORLD_CONTENT } from './game';
+import { ACTIVITY_RESOLUTION_MS, completionTick, contentId, contentOf, DEFAULT_HOP_MS, fertileSeed, layoutFor, MAX_SEATS, NEW_WORLD_CONTENT } from './game';
 import { MAX_SESSION_ID, UNUSED_SEAT_MS } from './limits';
 import { insertSnapshot, pack } from './snapshots';
 
@@ -48,17 +48,17 @@ export const create = mutation({
     const recent = await ctx.db.query('worlds').order('desc').take(CREATE_PER_MINUTE);
     if (recent.length >= CREATE_PER_MINUTE && recent[recent.length - 1]!._creationTime > Date.now() - 60_000)
       throw new ConvexError('Too many new worlds just now; try again in a minute');
-    const seed = Math.floor(Math.random() * 1_000_000) + 1;
     const layout = layoutFor(args.seats);
     const content = NEW_WORLD_CONTENT;
-    const world = createWorld({ content: contentOf({ content }), width: layout.width, height: layout.height, seed, players: layout.seats, altars: layout.altars });
+    const seed = fertileSeed(contentOf({ content }), layout, Math.floor(Math.random() * 1_000_000) + 1);
+    const world = createWorld({ content: contentOf({ content }), ...layout, seed });
     const startedAt = Date.now();
     const worldId = await ctx.db.insert('worlds', {
       name,
       seed,
       width: layout.width,
       height: layout.height,
-      seats: layout.seats,
+      seats: layout.players,
       content,
       startedAt,
       hopMs,

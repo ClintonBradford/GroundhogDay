@@ -1,5 +1,5 @@
-import { checkContent, festivalContent, railwayContent, starterContent, type CheckedContent } from '@groundhog/content';
-import { SIM_RULES } from '@groundhog/sim';
+import { ANY_GEM, chainsOf, checkContent, festivalContent, railwayContent, starterContent, treeContent, type CheckedContent } from '@groundhog/content';
+import { createWorld, SIM_RULES, type CreateWorldOptions } from '@groundhog/sim';
 
 /**
  * Every set of content that worlds run on, by id. A world keeps the one it started on, because its snapshots
@@ -10,9 +10,10 @@ export const CONTENT: Record<string, CheckedContent> = {
   starter: checkContent(starterContent),
   railway: checkContent(railwayContent),
   festival: checkContent(festivalContent),
+  tree: checkContent(treeContent),
 };
 /** The content new worlds start on. */
-export const NEW_WORLD_CONTENT = 'festival';
+export const NEW_WORLD_CONTENT = 'tree';
 /** The content of worlds from before they recorded it. */
 const FIRST_CONTENT = 'starter';
 
@@ -91,21 +92,31 @@ export const COMMAND_PAGE = 256;
 /** Commands in one of a client's live pages, which are sent again in full whenever a command lands in them. */
 export const LIVE_COMMAND_PAGE = 16;
 
-export const MAX_SEATS = 4;
+export const MAX_SEATS = 8;
+
+type Layout = Pick<CreateWorldOptions, 'width' | 'height' | 'players'> & { altars: NonNullable<CreateWorldOptions['altars']> };
 
 /**
- * Map size and burrow positions for a world with `seats` players. The map wraps (a torus), so burrows on a
- * 2×2 lattice are 26 tiles from each neighbour in every direction: close enough to trade.
+ * Map size, and burrow and altar positions, for a world with `seats` players. The map wraps (a torus), so burrows
+ * on a lattice of two rows are 26 tiles from each neighbour in every direction: close enough to trade. It is two
+ * columns wide for up to four players, three for six and four for eight.
  */
-export function layoutFor(seats: number) {
+export function layoutFor(seats: number): Layout {
+  const columns = Math.max(2, Math.ceil(seats / 2));
   const all = [
     { x: 13, y: 13 },
     { x: 39, y: 13 },
     { x: 13, y: 39 },
     { x: 39, y: 39 },
+    { x: 65, y: 13 },
+    { x: 65, y: 39 },
+    { x: 91, y: 13 },
+    { x: 91, y: 39 },
   ];
-  // Altars sit midway between neighbours (on the torus there are two such points per pair). With more than
-  // one seat, the second altar needs two players' gems.
+  // Altars sit midway between neighbours (on the torus there are two such points per pair). With more than one
+  // seat, the second altar needs several players' gems. From four, it wants the best good that so many can make;
+  // five and seven can do without one of them (docs/GOODS.md).
+  const best = seats === 8 ? 'eight_altar' : seats >= 6 ? 'aurora_altar' : 'thaw_altar';
   const altars =
     seats === 1
       ? [{ def: 'frost_altar', x: 13, y: 0 }]
@@ -115,10 +126,43 @@ export function layoutFor(seats: number) {
             { def: 'twin_altar', x: 0, y: 13 },
           ]
         : [
-            { def: 'frost_altar', x: 26, y: 26 },
-            { def: 'twin_altar', x: 0, y: 0 },
+            { def: seats === 3 ? 'frost_altar' : 'jewel_altar', x: 26, y: 26 },
+            { def: seats === 3 ? 'twin_altar' : best, x: columns === 4 ? 78 : 0, y: 0 },
           ];
-  return { width: 52, height: 52, seats: all.slice(0, seats), altars };
+  return { width: 26 * columns, height: 52, players: all.slice(0, seats), altars };
+}
+
+/** How much more a new map must grow in a day than its altars want of each raw good. */
+const SPARE_HARVEST = 1.15;
+/** Maps to try before making do with the most fertile of them. Nearly always one of the first few will do. */
+const MAPS_TO_TRY = 100;
+
+/**
+ * A seed, `seed` or one soon after, whose map grows enough in a day for everything its altars want: maps differ,
+ * and on a poor one a world could never be completed.
+ */
+export function fertileSeed(content: CheckedContent, layout: Layout, seed: number): number {
+  const chains = chainsOf(content);
+  const wanted: Record<string, number> = {};
+  for (const { def } of layout.altars)
+    for (const want of content.buildings.find((b) => b.id === def)!.wants)
+      for (const [id, n] of Object.entries(chains.get(want.good)!.raw)) {
+        const raw = content.goods.find((g) => g.id === id)?.kind === 'gem' ? ANY_GEM : id;
+        wanted[raw] = (wanted[raw] ?? 0) + n * want.count;
+      }
+  const nodes = new Map(content.nodes.map((n) => [n.id, n]));
+  let best = { seed, share: 0 };
+  for (let s = seed; s < seed + MAPS_TO_TRY; s++) {
+    const grows: Record<string, number> = {};
+    for (const e of createWorld({ content, ...layout, seed: s }).entities) {
+      const node = e && nodes.get(e.def);
+      if (node) grows[node.good] = (grows[node.good] ?? 0) + node.yield;
+    }
+    const share = Math.min(...Object.entries(wanted).map(([id, n]) => (grows[id] ?? 0) / n));
+    if (share >= SPARE_HARVEST) return s;
+    if (share > best.share) best = { seed: s, share };
+  }
+  return best.seed;
 }
 
 export function tickAt(world: { startedAt: number; hopMs: number }, now: number) {

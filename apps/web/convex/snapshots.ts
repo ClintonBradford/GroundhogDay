@@ -23,7 +23,7 @@ const LOAD_PAGE = 500;
 /** `save` recounts the commands in this much real time before the snapshot tick (see SNAPSHOT_MARGIN_MS). */
 export const RECHECK_MS = 15_000;
 /** Most commands that recount may read; a stretch busier than this is retried rather than trusted. */
-export const RECHECK_LIMIT = 2000;
+export const RECHECK_LIMIT = 3000;
 /** How far ahead a snapshot predicts completion, in cycles (game days); a year of them is about 10 real hours. */
 const PREDICT_CYCLES = 365;
 /** Snapshots kept per world. Commands older than the oldest of them are pruned. */

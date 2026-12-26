@@ -394,8 +394,36 @@ kbd {
 }
 
 .field select {
-  max-width: 100%;
   margin-left: 4px;
+}
+
+/* Goods and how many, in a row that wraps. */
+.goods {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 6px 0;
+  padding: 0;
+}
+
+.goods li > * {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 1px 6px 1px 2px;
+  border: none;
+  border-radius: var(--wonky-small);
+  background: #4a2f450d;
+}
+
+.goods button:hover,
+.entry:hover {
+  background: #4a2f4520;
+}
+
+.goods .count {
+  padding-left: 4px;
 }
 
 .slots {
@@ -451,32 +479,110 @@ kbd {
   inset: 0;
   background: #4a2f4559;
   display: grid;
+  /* As big as the window, however long what is in it. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
 }
 
 .pedia {
-  width: min(820px, calc(100% - 20px));
-  max-height: calc(100% - 40px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(860px, calc(100% - 20px));
+  height: min(720px, calc(100% - 40px));
 }
 
-.pedia table {
-  width: 100%;
-  border-collapse: collapse;
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  margin-bottom: 8px;
 }
 
-.pedia th,
-.pedia td {
-  text-align: left;
-  padding: 5px 6px;
+.finder input[type='search'] {
+  flex: 1 1 240px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--wonky-small);
+  padding: 4px 12px;
+}
+
+/* An index on the left and one good on the right, each scrolling by itself. */
+.book {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 18px;
+  flex: 1;
+  min-height: 0;
+}
+
+.index,
+.page {
+  overflow-y: auto;
+}
+
+.pedia h2 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0;
+  font-size: 1.6em;
+}
+
+.pedia h3 {
+  margin: 12px 0 2px;
+  font-size: 1.05em;
+}
+
+.index h3 {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 4px 6px;
+  background: var(--paper);
   border-bottom: 2px dashed #d8ccd4;
-  vertical-align: middle;
 }
 
-.pedia td:first-child,
-.pedia .input,
-.pedia .worth {
+.page p {
+  margin: 8px 0;
+}
+
+.entry {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 3px 8px 3px 6px;
+  border: none;
+  border-radius: var(--wonky-small);
+  background: none;
+  text-align: left;
+}
+
+.entry .name {
+  flex: 1;
+}
+
+.entry .worth {
   white-space: nowrap;
+}
+
+/* This world hasn't the gems for it. */
+.entry.beyond > * {
+  opacity: 0.45;
+}
+
+.entry.on {
+  background: #ffe68a;
+}
+
+@media (max-width: 640px) {
+  .book {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  }
 }
 
 .lobby {

@@ -12,9 +12,9 @@ The look is set out in [RULES §10](RULES.md#10-art-direction-d): a colouring bo
 | **Trains** | Tub (ordinary), engine (fast, with steam) and springer (hops over oncoming trains), in 8 headings, each with its driver and a depot to come out of | |
 | **Paths** | Dirt track, flagstone run and rails, in every shape a route can take | Level crossings of rails with either road |
 | **Buildings** | Burrow, groundhog hole, small and large workshop, crane, maypole, big maypole, two altars | Twin hole, hauler's hole, thrifty workshop, fling pair, message post, shrine, four totems |
-| **Goods** | The 15 of the starter set | The other 127 of the [goods tree](GOODS.md) |
+| **Goods** | All 142 of the [goods tree](GOODS.md) | |
 | **Resources** | Shrub, rock, puddle, clover patch and gem vein, from full to picked bare, and frozen | Veins of the other four gems |
-| **Player colours** | 4 | 4 more, for six and eight seats |
+| **Player colours** | 8 | |
 
 ## Drawing in this style
 
@@ -77,9 +77,7 @@ Least work first. The drawings are done and in Storybook; this is what is missin
 
 | Drawing | What it needs |
 |---|---|
-| Goods tree | In `art/goods.ts`, start `goods` out with those of `goods/tree.ts` too (15 kB more to download, zipped). `art.test.ts` fails until every good in the game has a drawing. The rest is in [Adopting it](GOODS.md#adopting-it) |
 | Twin hole | Content only: a home with `walkers: 2`. The simulation can do it already, and `scene.ts` picks the drawing by that number |
-| Six and eight seats | Nothing here: colours and lands are ready. `MAX_SEATS` and `layoutFor` need the bigger maps |
 | Thrifty workshop | Content: a 2×2 workshop with the tiles `in, solid, in, out`, which is drawn right already. A rule: its product is worth ⅔ |
 | Hauler | A second good in `Walker.carry`. Then `job: 'hauler'` for the groundhog, `'hauler'` for its hole, and the two goods side by side, as `laden` in `apps/web/stories/kit/pieces.ts` has them |
 | Level crossings | A tile that belongs to both roads and rails, drawn with `crossingPieces`. The simulation has one path per tile |
