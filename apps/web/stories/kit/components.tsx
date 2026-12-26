@@ -19,7 +19,7 @@ interface GroundhogProps {
   back: boolean;
   /** How far into the air it is: 0 on the ground, 1 on the way, 2 at the top of a hop. */
   air: 0 | 1 | 2;
-  /** Haulers and the drivers of carts are drawn, but not in the game yet. */
+  /** Haulers are drawn, but not in the game yet. */
   job: Job;
   /** With nowhere to go, or with everything to be glad about. */
   mood: 'stuck' | 'glad' | undefined;
@@ -36,17 +36,17 @@ export function Groundhog({ good, ...pose }: GroundhogProps) {
 }
 
 interface CartProps {
-  /** A slow tub, a fast engine, or a springer that hops over oncoming carts. */
+  /** A tub for an ordinary train, an engine for a fast one, or a springer that hops over oncoming trains. */
   rig: 'tub' | 'engine' | 'springer';
   /** Eighths of a turn clockwise, from 0 for north. */
   heading: number;
-  /** The shed it comes from, which settles who drives it. */
+  /** The depot it comes from, which settles who drives it. */
   home: number;
   /** What it carries. */
   good: string | undefined;
 }
 
-/** Carts run on rails, each out of its own kind of shed. They are drawn, but not in the game yet. */
+/** Trains run on rails, each out of its own kind of depot. */
 export function Cart({ rig, heading, home, good }: CartProps) {
   const { player } = useLook();
   return <Drawing art={cart(rig, home, player, heading, good)} />;
@@ -57,7 +57,6 @@ const SIDES = ['north', 'east', 'south', 'west'] as const;
 export const ways = new Map(WAYS.map(({ bit, from, to }) => [`${SIDES[from]}–${SIDES[to]}`, bit]));
 
 interface RoadProps {
-  /** Rails are drawn, but not in the game yet. */
   path: 'dirt' | 'flagstone' | 'rail';
   /** Which ways lead across the tile. Without any it lies on its own. */
   ways: readonly string[];

@@ -24,12 +24,21 @@ export interface Compiled {
   /** Grid path values are index + 1; 0 means no path. */
   paths: PathDef[];
   pathIndex: Map<string, number>;
+  /** Which grid path values are rails. */
+  rails: boolean[];
+  /** How the trains of a home run, by building id. Homes that aren't here have groundhogs. */
+  trains: Map<string, Train>;
+  /** The most tiles any train crosses in a hop. */
+  topSpeed: number;
   nodes: Map<string, NodeDef>;
   recipes: Map<string, Recipe>;
 }
 
+export type Train = NonNullable<BuildingDef['train']>;
+
 export function compile(src: CheckedContent): Compiled {
   const goodIds = src.goods.map((g) => g.id);
+  const trains = new Map(src.buildings.flatMap((b) => (b.train ? [[b.id, b.train] as const] : [])));
   return {
     src,
     goodIds,
@@ -40,6 +49,9 @@ export function compile(src: CheckedContent): Compiled {
     buildings: new Map(src.buildings.map((b) => [b.id, b])),
     paths: src.paths,
     pathIndex: new Map(src.paths.map((p, i) => [p.id, i])),
+    rails: [false, ...src.paths.map((p) => p.rail === true)],
+    trains,
+    topSpeed: Math.max(1, ...[...trains.values()].map((t) => t.speed)),
     nodes: new Map(src.nodes.map((n) => [n.id, n])),
     recipes: new Map(src.recipes.map((r) => [r.id, r])),
   };
@@ -78,11 +90,14 @@ export interface Entity {
   roles: TileRole[];
   /** Workshop recipe id, or null. */
   recipe: string | null;
-  /** Workshop input slot contents (good index or NONE), one per 'in' tile in row-major order. */
+  /**
+   * Workshop input slot contents (good index or NONE), one per 'in' tile in row-major order. A crane has one, for
+   * what it has just taken.
+   */
   slots: number[];
   /** Contributors (a bitmask of player ids) of the good in each slot. */
   slotBy: number[];
-  /** Workshop product waiting on the output tile, or NONE. */
+  /** Workshop product waiting on the output tile, or the good a crane holds out, or NONE. */
   output: number;
   /** Contributors of the waiting product. */
   outputBy: number;
@@ -113,6 +128,16 @@ export interface Walker {
   home: number;
 }
 
+/** A place a train passed in a hop: what it carried on from there, and how much of the hop had gone when it set off. */
+export interface Stop {
+  x: number;
+  y: number;
+  dir: Dir;
+  carry: number;
+  /** For all but the last: 0 for the start of the hop, up to 1 for its end. */
+  leaves: number;
+}
+
 export type SimEvent =
   | { tick: number; kind: 'rejected'; player: number; command: string; reason: string }
   | { tick: number; kind: 'altar_filled'; altar: number }
@@ -137,6 +162,11 @@ export interface World {
   walkers: Walker[];
   /** Diagnostics for the UI; not part of the hashed state. */
   events: SimEvent[];
+  /**
+   * Every place each train passed in the last hop, by walker id, for drawing it on its way: it can cross several
+   * tiles in a hop. Not part of the hashed state, and null where nobody is watching.
+   */
+  trails: Map<number, Stop[]> | null;
   /** Bumped by every applied command; keys the income projection cache. Not hashed. */
   layoutVersion: number;
   /** When set, sales are tallied here per player (used by the reconciled-day simulation in ledger.ts). */
@@ -254,6 +284,7 @@ export function newEntity(content: Compiled, id: number, { def, x, y, rot, owner
   const building = content.buildings.get(def);
   if (!node && !building) throw new Error(`unknown building or node "${def}"`);
   const fp = building ? footprint(building, rot) : { w: 1, h: 1, cells: ['solid' as TileRole] };
+  const slots = fp.cells.filter((r) => r === 'in' || r === 'crane');
   return {
     id,
     def,
@@ -266,8 +297,8 @@ export function newEntity(content: Compiled, id: number, { def, x, y, rot, owner
     owner,
     roles: fp.cells,
     recipe: null,
-    slots: fp.cells.filter((r) => r === 'in').map(() => NONE),
-    slotBy: fp.cells.filter((r) => r === 'in').map(() => 0),
+    slots: slots.map(() => NONE),
+    slotBy: slots.map(() => 0),
     output: NONE,
     outputBy: 0,
     stock: node?.yield ?? 0,
@@ -283,7 +314,28 @@ export function addEntity(w: World, at: Placement): Entity {
   return e;
 }
 
-/** Put a home's groundhogs out on its tile, facing its exit. */
+/** The kinds of building players put up, and can take down again. */
+export const isBuilt = (kind: EntityKind) => kind === 'home' || kind === 'workshop' || kind === 'tower' || kind === 'crane';
+/** Those they can move. Maypoles stay put: moving one would shift territory. */
+export const isMovable = (kind: EntityKind) => isBuilt(kind) && kind !== 'tower';
+
+/** Take every good out of a workshop or a crane. */
+export function empty(e: Entity) {
+  e.slots.fill(NONE);
+  e.slotBy.fill(0);
+  e.output = NONE;
+  e.outputBy = 0;
+}
+
+/** How a walker runs, if it is a train. */
+export const trainOf = (w: World, k: Walker) => w.content.trains.get(w.entities[k.home]?.def ?? '');
+
+/** The sides a crane takes from and gives to. */
+export function craneSides(w: World, e: Pick<Entity, 'def' | 'rot'>): { from: Dir; to: Dir } {
+  return { from: ((e.rot + w.content.buildings.get(e.def)!.takes!) & 3) as Dir, to: e.rot };
+}
+
+/** Put a home's groundhogs or trains out on its tile, facing its exit. */
 export function spawnWalkers(w: World, home: Entity) {
   const n = w.content.buildings.get(home.def)?.walkers ?? 0;
   for (let k = 0; k < n; k++) w.walkers.push({ id: w.nextWalkerId++, x: home.x, y: home.y, dir: home.rot, cd: 0, carry: NONE, carryBy: 0, home: home.id });
@@ -379,6 +431,7 @@ export function createWorld(opts: CreateWorldOptions): World {
     players: [],
     walkers: [],
     events: [],
+    trails: new Map(),
     layoutVersion: 0,
     ledger: null,
     sales: null,

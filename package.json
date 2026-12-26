@@ -17,6 +17,7 @@
     "dev": "pnpm --filter @groundhog/web dev",
     "storybook": "pnpm --filter @groundhog/web storybook",
     "smoke": "node tools/smoke/play.mjs",
+    "smoke:trains": "node tools/smoke/trains.mjs",
     "smoke:mp": "node tools/smoke/multiplayer.mjs"
   },
   "devDependencies": {

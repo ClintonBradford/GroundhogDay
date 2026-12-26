@@ -92,7 +92,7 @@ body {
 }
 
 /* Bigger scraps have rounder corners. */
-.hud-tools.panel,
+.hud-bottom .panel,
 .inspector.panel,
 .breakdown.panel,
 .pedia.panel,
@@ -243,13 +243,25 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
-.hud-tools {
+/* Messages, help, the open drawer and the bottom bar, stacked up from the bottom. The map gets clicks beside them. */
+.hud-bottom {
   position: fixed;
   bottom: 12px;
   left: 12px;
   right: 12px;
-  width: fit-content;
-  margin: 0 auto;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.hud-bottom .panel {
+  pointer-events: auto;
+}
+
+.drawer .hint {
+  margin-top: 4px;
+  text-align: center;
 }
 
 .hud-tools label.tool {
@@ -309,7 +321,7 @@ kbd {
 /* Laptops: a little smaller, so that every scrap of the top bar keeps to two lines and no label runs into the next. */
 @media (max-width: 1480px) {
   .hud-top,
-  .hud-tools {
+  .hud-bottom .panel {
     font-size: 0.88em;
   }
 
@@ -318,7 +330,7 @@ kbd {
   }
 
   .hud-top .panel,
-  .hud-tools.panel {
+  .hud-bottom .panel {
     padding: 6px 12px;
   }
 
@@ -409,10 +421,6 @@ kbd {
 }
 
 .toasts {
-  position: fixed;
-  bottom: 172px;
-  left: 50%;
-  transform: translateX(-50%);
   display: grid;
   gap: 6px;
   justify-items: center;
@@ -430,10 +438,6 @@ kbd {
 }
 
 .help {
-  position: fixed;
-  bottom: 144px;
-  left: 50%;
-  transform: translateX(-50%);
   white-space: nowrap;
   /* Readable over anything drawn behind it. */
   text-shadow:

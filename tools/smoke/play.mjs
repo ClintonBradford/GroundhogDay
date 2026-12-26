@@ -21,7 +21,8 @@ const at = (x, y) => ({ x: 700 + (x - y) * 32, y: 450 + (x + y - 48) * 16 });
 const click = async (x, y) => { const p = at(x, y); await page.mouse.click(p.x, p.y); };
 
 // Flagstone ring at distance 2 around the burrow (tiles 22..26).
-await page.keyboard.press('3');
+await page.keyboard.press('2');
+await page.keyboard.press('2'); // again: the next kind of path
 const ring = [];
 for (let x = 22; x <= 26; x++) ring.push([x, 22]);
 for (let y = 23; y <= 26; y++) ring.push([26, y]);
@@ -58,7 +59,15 @@ await moneyPanel.hover();
 const breakdown = await page.locator('.breakdown').innerText().catch(() => '(no breakdown)');
 await page.screenshot({ path: `${out}/4a-breakdown.png` });
 await page.mouse.move(700, 600);
-const toolPrices = await page.locator('.hud-tools .price').allInnerTexts();
+// Each drawer shows the prices of what is in it.
+const toolPrices = [];
+for (const key of ['2', '3', '4', '5', '6', '7', '8']) {
+  await page.keyboard.press(key);
+  toolPrices.push(...(await page.locator('.drawer .price').allInnerTexts()));
+  if (key === '5') await page.screenshot({ path: `${out}/4a-drawer.png` });
+}
+await page.keyboard.press('1');
+const drawerShut = (await page.locator('.drawer').count()) === 0;
 // Hovering a node says what it gives.
 const node = await page.evaluate(() => {
   const w = window.__game.world;
@@ -72,11 +81,11 @@ const nodeTip = await page.locator('.tooltip').innerText().catch(() => '(no tool
 await page.screenshot({ path: `${out}/4a-node-tip.png` });
 await page.mouse.move(700, 600);
 const nodeTipOk = /left today/.test(nodeTip) && /each/.test(nodeTip);
-const breakdownOk = /Twig|Pebble|Dew|Clover/.test(breakdown) && /Per day/.test(breakdown) && toolPrices.length >= 6;
+const breakdownOk = /Twig|Pebble|Dew|Clover/.test(breakdown) && /Per day/.test(breakdown) && toolPrices.length === 13 && drawerShut;
 
 // Two maypoles north towards the frozen altar (centred on 24,6): the second melts it.
 await page.getByText('1×').click();
-await page.keyboard.press('7');
+await page.keyboard.press('8');
 await click(24, 17);
 await page.waitForTimeout(1500);
 await click(24, 10);
@@ -103,7 +112,7 @@ const state = () =>
   });
 const settle = () => page.waitForTimeout(600);
 const s0 = await state();
-await page.keyboard.press('8');
+await page.keyboard.press('9');
 p = at(22, 22);
 await page.mouse.move(p.x, p.y);
 await page.mouse.down();
@@ -159,10 +168,11 @@ const move = { h0, h1, h2 };
 const moveOk = JSON.stringify(h0) === '[21,24,1]' && JSON.stringify(h1) === '[21,24,2]' && JSON.stringify(h2) === '[20,25,1]';
 
 // Press and drag on top of the help text: the map must get it, and no page text may be selected.
-const helpBox = await page.locator('.help').boundingBox();
 const pathCount = () => page.evaluate(() => Array.from(window.__game.world.path).filter((p) => p).length);
 const before2 = await pathCount();
 await page.keyboard.press('2');
+// Opening the drawer moves the help text up.
+const helpBox = await page.locator('.help').boundingBox();
 await page.mouse.move(700, helpBox.y + helpBox.height / 2);
 await page.mouse.down();
 // Straight up the screen from the help text: along the diagonal x = y, onto owned tiles (27,27), (28,28).

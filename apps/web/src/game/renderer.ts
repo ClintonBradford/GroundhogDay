@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, type FederatedPointerEvent } from 'pixi.js';
-import { builtAt, footprint, isDaytime, NONE, phaseOf, tileIndex, wrapX, wrapY, type Command, type Dir, type World } from '@groundhog/sim';
+import { builtAt, craneSides, DX, DY, footprint, isDaytime, isMovable, NONE, phaseOf, tileIndex, wrapX, wrapY, type Command, type Dir, type World } from '@groundhog/sim';
 import { mix } from './art/brush.ts';
 import { rect } from './art/shapes.ts';
 import { toTile, vertex } from './iso.ts';
@@ -8,7 +8,7 @@ import type { DemolishHistory } from './history.ts';
 import type { GameSource } from './source.ts';
 import { colours, INK, PAPER } from './palette.ts';
 import { traceRoutes, type Routes } from './routes.ts';
-import { buildScene, comingUp, previewBuilding, Walkers, type Placed, type Scene } from './scene.ts';
+import { buildScene, comingUp, Cranes, previewBuilding, Walkers, type Placed, type Scene } from './scene.ts';
 import { KEEP_MS, Pictures, SpriteLayer } from './sprites.ts';
 import { copiesIn, TiledLayer, type View } from './tiled-layer.ts';
 import type { Tool } from './tools.ts';
@@ -48,6 +48,7 @@ export class Renderer {
   private scene: Scene | null = null;
   private routes: Routes | null = null;
   private walkers = new Walkers();
+  private cranes = new Cranes();
   private hover: { x: number; y: number } | null = null;
   private drawnWorld: World | null = null;
   private drawnLayout = -1;
@@ -188,10 +189,10 @@ export class Renderer {
     this.camera.position.set(sx - before.x * scale, sy - before.y * scale);
   }
 
-  /** Movable: the player's own holes and workshops. Maypoles stay where they were built. */
+  /** Movable: the player's own buildings, except that maypoles stay where they were built. */
   private movable(id: number) {
     const e = this.game.world.entities[id];
-    return !!e && e.owner === this.game.player && (e.kind === 'home' || e.kind === 'workshop');
+    return !!e && e.owner === this.game.player && isMovable(e.kind);
   }
 
   private startMove(x: number, y: number) {
@@ -295,7 +296,9 @@ export class Renderer {
       this.drawnLayout = w.layoutVersion;
       this.drawnWorld = w;
     }
-    const hogs = this.walkers.place(w, this.routes!.ways, { now, lastHopAt: game.lastHopAt, hopMs: game.hopMs / Math.max(game.speed, 0.0001), paused: game.speed === 0 });
+    const clock = { now, lastHopAt: game.lastHopAt, hopMs: game.hopMs / Math.max(game.speed, 0.0001), paused: game.speed === 0 };
+    const hogs = this.walkers.place(w, this.routes!.ways, clock);
+    const cranes = this.cranes.place(w, this.scene.cranes, clock);
     const plans = this.drawPlans(w);
     this.drawMarks(w);
 
@@ -307,7 +310,7 @@ export class Renderer {
     const { pictures, scene } = this;
     pictures.startFrame(now);
     this.floors.show(scene.floors, view, pictures);
-    this.standing.show([...scene.standing, ...hogs.standing], view, pictures);
+    this.standing.show([...scene.standing, ...cranes, ...hogs.standing], view, pictures);
     this.shadows.show(hogs.shadows, view, pictures);
     this.ghosts.show(plans, view, pictures);
     this.lights.show(scene.lights, view, pictures);
@@ -397,6 +400,12 @@ export class Renderer {
       fits &&= good;
       this.outline(g, x, y, 1, 1, -0.05).fill({ color: !good ? colours.bad : role === 'in' ? colours.input : role === 'out' ? colours.output : colours.free, alpha });
     });
+    if (def.takes) {
+      // Which of its neighbours it takes goods from, and which it gives them to.
+      const { from, to } = craneSides(w, { def: building, rot: cmd.rot });
+      for (const [side, color] of [[from, colours.input], [to, colours.output]] as const)
+        this.outline(g, cmd.x + DX[side], cmd.y + DY[side], 1, 1, -0.05).fill({ color, alpha: alpha * 0.8 });
+    }
     const makes = (moving?.recipe && w.content.recipes.get(moving.recipe)?.output) || null;
     const parts = previewBuilding(w, building, cmd.x, cmd.y, cmd.rot, cmd.player, makes) ?? [];
     return parts.map((p) => ({ ...p, alpha, tint: fits ? 0xffffff : colours.badTint }));

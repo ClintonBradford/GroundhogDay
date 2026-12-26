@@ -21,7 +21,7 @@ const allOf = (path: string) => shelf(() => shapes.map((shape) => [roadSprite(pa
 export const AnyTile = meta.story();
 export const DirtTrack = meta.story(allOf('dirt'));
 export const Flagstones = meta.story(allOf('flagstone'));
-/** Not in the game yet. */
+/** For trains only. */
 export const Rails = meta.story(allOf('rail'));
 /** Not in the game yet. */
 export const LevelCrossings = meta.story(shelf(() => ['dirt', 'flagstone'].flatMap((road) => ([0, 1] as const).map((side) => [crossingSprite(road, side)] as const))));

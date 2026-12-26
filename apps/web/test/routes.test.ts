@@ -1,9 +1,9 @@
-import { checkContent, starterContent } from '@groundhog/content';
+import { checkContent, railwayContent } from '@groundhog/content';
 import { applyCommand, createWorld, DX, DY, NONE, step, tileIndex, wrapX, wrapY, type Dir, type World } from '@groundhog/sim';
 import { describe, expect, it } from 'vitest';
 import { stub, traceRoutes, way, WAYS } from '../src/game/routes.ts';
 
-const content = checkContent({ ...starterContent, paths: [...starterContent.paths, { id: 'rail', name: 'Rail', hops: 1, cost: { base: 0, step: 0 } }] });
+const content = checkContent(railwayContent);
 const SIZE = 24;
 const SIDES = [0, 1, 2, 3] as const;
 
