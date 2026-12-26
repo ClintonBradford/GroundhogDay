@@ -2,11 +2,9 @@
 
 Written 2026-12-23. Status on 2026-12-24:
 
-- **Step 1:** done in the working tree, not committed. The image builds and runs locally (amd64).
-- **Steps 2 and 3:** done. The live and dev keys were replaced after the first run; the key
-  check in `ci.yml` will confirm all three on their first use.
-- **Step 4 onwards:** not started. `main` was pushed once, before step 1: that run failed
-  before deploying any functions or building an image.
+- **Steps 1 to 6:** done. Both https://groundhog.clintonbradford.com and
+  https://groundhog.dev.clintonbradford.com are up, and each merge to `main` reaches dev.
+- **Step 7 onwards:** not started. No PR has had the `preview` label yet.
 
 This replaces the setup steps in [DEPLOY.md](DEPLOY.md), which move the repository to
 `bradford-home`. That is no longer needed: `kubernetes-apps` now accepts apps from other

@@ -201,7 +201,7 @@ export function slotAt(w: World, e: Entity, x: number, y: number): number {
   return slot;
 }
 
-/** Recipe inputs in force for a workshop, using its owner's mastery level. */
+/** What a workshop's recipe takes, or null while it has none. */
 export function workshopInputs(w: World, e: Entity): string[] | null {
   if (!e.recipe) return null;
   const recipe = w.content.recipes.get(e.recipe);
@@ -246,33 +246,40 @@ export function workshopAccepts(w: World, e: Entity, good: number): boolean {
   return w.content.goodKind[good] === 'gem' && remaining.includes(ANY_GEM) && !usedGems.has(good);
 }
 
-export function addEntity(
-  w: World,
-  init: Pick<Entity, 'def' | 'kind' | 'x' | 'y' | 'rot' | 'owner'> & { w0: number; h0: number; roles0: TileRole[]; stock?: number },
-): Entity {
-  const fp = rotateGrid(init.roles0, init.w0, init.h0, init.rot);
-  const e: Entity = {
-    id: w.nextEntityId++,
-    def: init.def,
-    kind: init.kind,
-    // The anchor (top-left at rotation 0) is stored normalised; the footprint may run across an edge.
-    x: wrapX(w, init.x),
-    y: wrapY(w, init.y),
+type Placement = Pick<Entity, 'def' | 'x' | 'y' | 'rot' | 'owner'>;
+
+/** A building or node just as it is when placed. Everything but its placement follows from the content. */
+export function newEntity(content: Compiled, id: number, { def, x, y, rot, owner }: Placement): Entity {
+  const node = content.nodes.get(def);
+  const building = content.buildings.get(def);
+  if (!node && !building) throw new Error(`unknown building or node "${def}"`);
+  const fp = building ? footprint(building, rot) : { w: 1, h: 1, cells: ['solid' as TileRole] };
+  return {
+    id,
+    def,
+    kind: building?.kind ?? 'node',
+    x,
+    y,
     w: fp.w,
     h: fp.h,
-    rot: init.rot,
-    owner: init.owner,
+    rot,
+    owner,
     roles: fp.cells,
     recipe: null,
     slots: fp.cells.filter((r) => r === 'in').map(() => NONE),
     slotBy: fp.cells.filter((r) => r === 'in').map(() => 0),
     output: NONE,
     outputBy: 0,
-    stock: init.stock ?? 0,
-    delivered: init.kind === 'altar' ? (w.content.buildings.get(init.def)?.wants.map(() => 0) ?? []) : [],
+    stock: node?.yield ?? 0,
+    delivered: building?.kind === 'altar' ? building.wants.map(() => 0) : [],
   };
+}
+
+export function addEntity(w: World, at: Placement): Entity {
+  // The anchor (top-left at rotation 0) is stored normalised; the footprint may run across an edge.
+  const e = newEntity(w.content, w.nextEntityId++, { ...at, x: wrapX(w, at.x), y: wrapY(w, at.y) });
   w.entities[e.id] = e;
-  for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = e.id;
+  occupy(w, e);
   return e;
 }
 
@@ -282,8 +289,13 @@ export function spawnWalkers(w: World, home: Entity) {
   for (let k = 0; k < n; k++) w.walkers.push({ id: w.nextWalkerId++, x: home.x, y: home.y, dir: home.rot, cd: 0, carry: NONE, carryBy: 0, home: home.id });
 }
 
+/** Mark the tiles an entity covers as its own, or with NONE as empty. Its footprint may run across an edge. */
+export function occupy(w: World, e: Entity, id = e.id) {
+  for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = id;
+}
+
 export function removeEntity(w: World, e: Entity) {
-  for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) w.occ[tileIndex(w, x, y)] = NONE;
+  occupy(w, e, NONE);
   w.entities[e.id] = undefined;
 }
 
@@ -333,9 +345,8 @@ function nearBurrow(w: World, centres: Array<{ x: number; y: number }>, x: numbe
 }
 
 export function placeNode(w: World, nodeId: string, x: number, y: number): Entity {
-  const def = w.content.nodes.get(nodeId);
-  if (!def) throw new Error(`unknown node "${nodeId}"`);
-  return addEntity(w, { def: nodeId, kind: 'node', x, y, rot: 0, owner: NONE, w0: 1, h0: 1, roles0: ['solid'], stock: def.yield });
+  if (!w.content.nodes.has(nodeId)) throw new Error(`unknown node "${nodeId}"`);
+  return addEntity(w, { def: nodeId, x, y, rot: 0, owner: NONE });
 }
 
 export interface CreateWorldOptions {
@@ -403,7 +414,7 @@ export function createWorld(opts: CreateWorldOptions): World {
     const bx = p.x - Math.floor(burrow.w / 2);
     const by = p.y - Math.floor(burrow.h / 2);
     if (!areaFree(w, bx, by, burrow.w, burrow.h)) throw new Error(`player ${id} burrow does not fit at ${p.x},${p.y}`);
-    addEntity(w, { def: burrow.id, kind: 'burrow', x: bx, y: by, rot: 0, owner: id, w0: burrow.w, h0: burrow.h, roles0: burrow.roles });
+    addEntity(w, { def: burrow.id, x: bx, y: by, rot: 0, owner: id });
     claim(w, id, p.x, p.y, towerRadius);
   });
 
@@ -413,7 +424,7 @@ export function createWorld(opts: CreateWorldOptions): World {
     const ax = a.x - Math.floor(def.w / 2);
     const ay = a.y - Math.floor(def.h / 2);
     if (!areaFree(w, ax, ay, def.w, def.h)) throw new Error(`altar does not fit at ${a.x},${a.y}`);
-    addEntity(w, { def: def.id, kind: 'altar', x: ax, y: ay, rot: 0, owner: NONE, w0: def.w, h0: def.h, roles0: def.roles });
+    addEntity(w, { def: def.id, x: ax, y: ay, rot: 0, owner: NONE });
   }
   // Keep nodes off the ring of tiles around altars too, where the delivery road goes.
   const clearings = [...opts.players, ...(opts.altars ?? [])];

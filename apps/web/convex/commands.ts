@@ -1,5 +1,5 @@
 import { ConvexError, v, type Infer } from 'convex/values';
-import { MAX_REBUILD, onMap, type Command } from '@groundhog/sim';
+import { MAX_REBUILD, onMap, type Scheduled } from '@groundhog/sim';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import { ACTIVITY_RESOLUTION_MS, COMMAND_PAGE, completionTick, contentOf, INPUT_DELAY_MS, seqFor, tickAt } from './game';
@@ -85,8 +85,7 @@ export const submit = mutation({
     const playerSeq = player.nextSeq ?? 0;
     await ctx.db.patch('players', player._id, { nextSeq: playerSeq + 1, ...spend(player, commandCost(cmd), now) });
     const seq = seqFor(world, player.seat, tick, playerSeq);
-    const stored = { ...cmd, player: player.seat } as Command;
-    await ctx.db.insert('commands', { worldId, seq, tick, cmd: stored });
+    await ctx.db.insert('commands', { worldId, seq, tick, cmd: { ...cmd, player: player.seat } });
 
     // Snapshots follow activity: the first command after one schedules the next (schedule.ts).
     const snapshotDue = needsSnapshot(world, now) ? await scheduleSnapshot(ctx, world, tick) : undefined;
@@ -133,6 +132,9 @@ export async function commandsAfter(
   return [...same, ...later];
 }
 
+/** A stored command as the simulation takes it. */
+export const scheduled = ({ tick, seq, cmd }: Doc<'commands'>): Scheduled => ({ tick, seq, cmd });
+
 /**
  * Up to `limit` commands after a cursor, in replay order. Start from { tick: snapshot tick, seq: -1 }; when a
  * page fills, clients also subscribe from its last row (src/game/command-feed.ts).
@@ -141,7 +143,6 @@ export const after = query({
   args: { worldId: v.id('worlds'), after: cursor, limit: v.optional(v.number()) },
   handler: async (ctx, { worldId, after, limit = COMMAND_PAGE }) => {
     if (!Number.isInteger(limit) || limit < 1 || limit > COMMAND_PAGE) throw new ConvexError(`limit must be 1–${COMMAND_PAGE}`);
-    const rows = await commandsAfter(ctx, worldId, after, limit);
-    return rows.map((r) => ({ tick: r.tick, seq: r.seq, cmd: r.cmd as Command }));
+    return (await commandsAfter(ctx, worldId, after, limit)).map(scheduled);
   },
 });

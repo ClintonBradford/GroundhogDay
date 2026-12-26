@@ -8,6 +8,7 @@ import {
   fastForward,
   footprint,
   hashString,
+  packSnapshot,
   placeNode,
   projectDay,
   rebuildCommands,
@@ -16,6 +17,8 @@ import {
   stateHash,
   step,
   tileIndex,
+  toSnapshot,
+  unpackSnapshot,
   type Built,
   type Command,
   type Dir,
@@ -160,6 +163,8 @@ class Scenario {
   readonly sold = new Set<string>();
   readonly offered = new Set<string>();
   altarsFilled = 0;
+  /** Ticks at which the state didn't survive being packed and unpacked. */
+  readonly lost: number[] = [];
 
   private r: ReturnType<typeof rng>;
   private undo: Built[] = [];
@@ -204,6 +209,10 @@ class Scenario {
       const from = w.events.length;
       step(w, cmds);
       if (w.tick % 5 === 0) marks.push(stateHash(w));
+      if (w.tick % 28 === 0) {
+        const s = toSnapshot(w);
+        if (JSON.stringify(unpackSnapshot(goldenContent, packSnapshot(goldenContent, s))) !== JSON.stringify(s)) this.lost.push(w.tick);
+      }
       this.note(cmds, w.events.slice(from));
     }
     fastForward(w, 40 * cycle + 31);
@@ -323,6 +332,10 @@ describe('the simulation', () => {
   it('gives the results recorded for this version of its rules', () => {
     expect(RECORDED, `no results are recorded for SIM_RULES ${SIM_RULES}`).toHaveProperty(String(SIM_RULES));
     expect(results).toEqual(RECORDED[SIM_RULES]);
+  });
+
+  it('can be packed and unpacked without loss at any time', () => {
+    expect(scenarios.flatMap((s) => s.lost)).toEqual([]);
   });
 
   it('is put through all it can do by these scenarios', () => {
