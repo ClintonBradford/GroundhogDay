@@ -30,6 +30,9 @@ export function backend() {
 
 export type Backend = ReturnType<typeof backend>;
 
+/** Let people play without signing in, as on test deployments: for tests that aren't about who somebody is. */
+export const allowGuests = () => vi.stubEnv('ANONYMOUS_WORLDS', 'allow');
+
 /** Undo `backend` and any stubbed environment variables; call it after each test. */
 export function restore() {
   vi.useRealTimers();

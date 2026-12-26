@@ -29,8 +29,8 @@ export function spend(player: Pick<Doc<'players'>, 'tokens' | 'tokensAt'>, cost:
   return { tokens: tokens - cost, tokensAt: now };
 }
 
-/** A seat whose player has built nothing this long after sitting down can be taken by someone else. */
-export const UNUSED_SEAT_MS = 24 * 3600_000;
+/** A seat whose player hasn't been in the world for this long can be taken by someone else. */
+export const UNUSED_SEAT_MS = 3 * 24 * 3600_000;
 
 /** Longest session token accepted. The web app's are 36 characters. */
 export const MAX_SESSION_ID = 64;

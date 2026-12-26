@@ -86,7 +86,7 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   - **Phase 2 first playable:** `apps/web` (TanStack Start + Pixi).
     - `/practice` is a private world with pause and fast-forward.
     - It has build tools, hopping groundhogs, a HUD, a workshop inspector and the Burrowpedia.
-  - **Phase 4 MVP:** Convex on a local deployment, with no account needed. Covers worlds, seats, the ordered command log, scheduled authoritative snapshots, and the lobby at `/`.
+  - **Phase 4 MVP:** Convex on a local deployment, with no account needed at first (seats now belong to Discord accounts). Covers worlds, seats, the ordered command log, scheduled authoritative snapshots, and the lobby at `/`.
     - The world is a torus (RULES §4). The renderer draws each layer once and shows it as copies shifted by whole map periods, so the plane repeats seamlessly.
     - `NetGame` (`/w/$worldId`) replays the log on the server clock, with checkpoints, rollback for late commands, and resync when a snapshot hash differs.
   - **Art:** the look of RULES §10, with drawings for everything in the game and most of what is planned ([ART.md](ART.md)).
@@ -119,7 +119,7 @@ Each step is its own pull request, or a few, in this order:
    - Winning layouts for 1, 2, 4 and 8 players on real maps, kept as tests.
    - How fast money comes in, including overnight, against what a winning layout costs.
    - Altars and prices tuned from that, in a new content set. Extremely hard is fine; impossible is not.
-2. **Seats that belong to people.**
+2. **Seats that belong to people.** Done, as described in [RULES §8](RULES.md#8-multiplayer-shape):
    - Seats tied to the Discord account, so that they work on any device, with the Discord name. Players who have a seat in their browser can claim it when they sign in.
    - Leaving a seat, and taking over one that was left or unused for 3 days, with its land, buildings and gem. Many worlds can't be finished without every player's gem.
    - Opening a link only watches; a button takes a seat. Full and finished worlds can be watched too.

@@ -56,7 +56,7 @@ export function Burrowpedia({ game, workshop, onClose }: { game: GameSource; wor
   const open = picked ?? listed[0] ?? null;
   const chains = chainsOf(c);
   const altars = w.entities.flatMap((e) => (e?.kind === 'altar' ? [w.content.buildings.get(e.def)!] : []));
-  const mine = w.content.goodIds[w.players[game.player]!.gem];
+  const mine = game.player === null ? null : w.content.goodIds[w.players[game.player]!.gem];
 
   const close = useRef(onClose);
   close.current = onClose;
@@ -75,7 +75,7 @@ export function Burrowpedia({ game, workshop, onClose }: { game: GameSource; wor
     page.current?.scrollTo(0, 0);
   };
   const choose = (id: string | null) => {
-    game.submit({ type: 'setRecipe', player: game.player, id: workshop!, recipe: id });
+    if (game.player !== null) game.submit({ type: 'setRecipe', player: game.player, id: workshop!, recipe: id });
     onClose();
   };
 

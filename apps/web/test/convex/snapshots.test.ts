@@ -4,8 +4,9 @@ import { advance, fromSnapshot, SIM_RULES, SNAPSHOT_VERSION, stateHash, unpackSn
 import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { CONTENT, contentOf, cycleHops as cycleHopsOf, DEFAULT_HOP_MS, NEW_WORLD_CONTENT, snapshotRunAt, SNAPSHOT_MARGIN_MS, snapshotTarget, tickAt } from '../../convex/game';
-import { backend, newWorld, refusal, restore, type Backend } from './setup.ts';
+import { allowGuests, backend, newWorld, refusal, restore, type Backend } from './setup.ts';
 
+beforeEach(allowGuests);
 afterEach(restore);
 
 const content = contentOf({ content: NEW_WORLD_CONTENT });

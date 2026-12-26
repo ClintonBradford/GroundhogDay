@@ -12,4 +12,4 @@ export const { signOut, refreshSession, isAuthenticated } = auth;
 export const { startSignInWithDiscord, completeSignInWithDiscord } = setupDiscord(auth, {
   component: components.authDiscord,
   allowedRedirectOrigins: [SITE_URL],
-}).attachUserCallbacks({ createUser: internal.users.createUser });
+}).attachUserCallbacks({ createUser: internal.users.createUser, onSignIn: internal.users.onSignIn });

@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, internal } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { WORLD_TTL_MS } from '../../convex/game';
-import { backend, newWorld, restore, type Backend } from './setup.ts';
+import { allowGuests, backend, newWorld, restore, type Backend } from './setup.ts';
 
+beforeEach(allowGuests);
 afterEach(restore);
 
 const TABLES = ['worlds', 'players', 'commands', 'snapshots', 'snapshotData'] as const;

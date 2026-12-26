@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_REBUILD } from '@groundhog/sim';
 import { api } from '../../convex/_generated/api';
 import { COMMAND_PAGE as PAGE, INPUT_DELAY_MS, seqFor, tickAt } from '../../convex/game';
-import { backend, newWorld, refusal, restore, type Backend } from './setup.ts';
+import { allowGuests, backend, newWorld, refusal, restore, type Backend } from './setup.ts';
 
+beforeEach(allowGuests);
 afterEach(restore);
 
 const path = (x = 11, y = 11) => ({ type: 'path' as const, x, y, path: 'dirt' });
@@ -23,7 +24,7 @@ describe('commands.submit', () => {
     const other = await newWorld(t);
     await t.mutation(api.worlds.join, { worldId: other, sessionId: 'cat', name: 'Cat' });
     for (const sessionId of ['nobody', 'cat', ''])
-      expect(await refusal(t.mutation(api.commands.submit, { worldId, sessionId, cmd: path() }))).toBe('Join the world first');
+      expect(await refusal(t.mutation(api.commands.submit, { worldId, sessionId, cmd: path() }))).toBe('You have no seat in this world');
   });
 
   it("records the caller's own seat as the player, and won't take one from the client", async () => {

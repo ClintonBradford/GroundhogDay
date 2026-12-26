@@ -5,7 +5,7 @@ import { storedCommand } from './validators';
 export default defineSchema({
   /** A signed-in person (Convex Auth keeps their Discord account; this row is the app's own). */
   users: defineTable({
-    /** Discord display name when the account was first used. */
+    /** Discord display name, as of their last sign-in. */
     name: v.string(),
   }),
 
@@ -38,13 +38,15 @@ export default defineSchema({
     /** Who created it, when they were signed in. */
     createdBy: v.optional(v.id('users')),
     /**
-     * Its players' names, in seat order, copied here for the lobby: a player's own row changes with every command,
-     * which would send every open lobby its lists again. Unset on worlds nobody has joined since this was added.
+     * Who sits in it, in seat order, and when they were last here, refreshed at most hourly. Kept here because a
+     * player's own row changes with every command, which would send every open lobby and page its lists again.
+     * Unset on worlds where nobody has sat down since this was added (`rosterOf` in seats.ts).
      */
-    playerNames: v.optional(v.array(v.string())),
+    roster: v.optional(v.array(v.object({ seat: v.number(), name: v.string(), seenAt: v.number() }))),
     /** Shown to everyone in the lobby. Otherwise only people given its link can find it. */
     listed: v.optional(v.boolean()),
-    /** Legacy: the old shared command counter and idle flag, left on worlds created before they went. */
+    /** Legacy: what came before `roster`, the old shared command counter and idle flag, left on older worlds. */
+    playerNames: v.optional(v.array(v.string())),
     nextSeq: v.optional(v.number()),
     snapshotsIdle: v.optional(v.boolean()),
   })
@@ -52,19 +54,24 @@ export default defineSchema({
     .index('by_listed', ['listed'])
     .index('by_last_active', ['lastActiveAt']),
 
-  /** A person sitting in one of a world's seats. Identified by a random session token kept in the browser. */
+  /**
+   * One of a world's seats, from when somebody first sits in it. It belongs to an account or, where guests may play
+   * and on seats from before accounts, to a random token kept in the browser; to neither once its player has left.
+   */
   players: defineTable({
     worldId: v.id('worlds'),
     seat: v.number(),
     name: v.string(),
-    sessionId: v.string(),
-    /** This player's next command sequence number (see SEQ_SPAN in game.ts). */
+    userId: v.optional(v.id('users')),
+    sessionId: v.optional(v.string()),
+    /** This seat's next command sequence number (see SEQ_SPAN in game.ts). */
     nextSeq: v.optional(v.number()),
-    /** What was left of this player's command allowance at `tokensAt` (limits.ts); unset until they first use it. */
+    /** What was left of its command allowance at `tokensAt` (limits.ts); unset until they first use it. */
     tokens: v.optional(v.number()),
     tokensAt: v.optional(v.number()),
   })
     .index('by_world', ['worldId', 'seat'])
+    .index('by_user', ['userId', 'worldId'])
     .index('by_session', ['sessionId', 'worldId']),
 
   /**

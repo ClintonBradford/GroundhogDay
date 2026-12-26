@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_REBUILD } from '@groundhog/sim';
 import { api } from '../../convex/_generated/api';
 import { layoutFor, MAX_SEATS } from '../../convex/game';
 import { COMMAND_BURST, COMMAND_RATE, commandCost, spend } from '../../convex/limits';
 import { RECHECK_LIMIT, RECHECK_MS } from '../../convex/snapshots';
-import { backend, newWorld, refusal, restore } from './setup.ts';
+import { allowGuests, backend, newWorld, refusal, restore } from './setup.ts';
 
+beforeEach(allowGuests);
 afterEach(restore);
 
 describe('the command allowance', () => {

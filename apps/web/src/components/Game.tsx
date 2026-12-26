@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { isMovable, type Dir } from '@groundhog/sim';
 import type { Renderer } from '#/game/renderer.ts';
 import { DemolishHistory } from '#/game/history.ts';
@@ -9,8 +9,11 @@ import { Hud } from './Hud.tsx';
 /** Takes a tool in hand. */
 const use = (used: readonly Tool[], tool: Tool): readonly Tool[] => [tool, ...used.filter((t) => !sameTool(t, tool))];
 
-/** The playable game: a Pixi canvas with a React HUD over it. Client-only. */
-export function Game({ load }: { load: () => Promise<GameSource> }) {
+/**
+ * The playable game: a Pixi canvas with a React HUD over it. Client-only. `seats` goes with it once it has started:
+ * over the map for a player, and in place of the tools for somebody who only watches.
+ */
+export function Game({ load, seats }: { load: () => Promise<GameSource>; seats?: (game: GameSource) => ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<Renderer | null>(null);
   const [game, setGame] = useState<GameSource | null>(null);
@@ -74,10 +77,10 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
       if (t0 instanceof HTMLInputElement && t0.type !== 'radio' && t0.type !== 'checkbox') return;
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
         e.preventDefault();
-        if (game && history) for (const cmd of history.undo(game.player)) game.submit(cmd);
+        if (game && game.player !== null && history) for (const cmd of history.undo(game.player)) game.submit(cmd);
         return;
       }
-      const drawer = game && drawersOf(game.world.content).find((d) => d.key === e.key);
+      const drawer = game && game.player !== null && drawersOf(game.world.content).find((d) => d.key === e.key);
       if (drawer) setUsed((all) => use(all, pressed(drawer, all[0]!, all)));
       else if (e.key === 'r' || e.key === 'R') {
         const delta = e.shiftKey ? 3 : 1;
@@ -85,7 +88,7 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
         if (renderer.current?.rotateMove(delta)) return;
         const sel = selectedRef.current;
         const ent = sel !== null && game ? game.world.entities[sel] : undefined;
-        if (game && ent && ent.owner === game.player && isMovable(ent.kind) && usedRef.current[0]!.kind === 'inspect') {
+        if (game && game.player !== null && ent && ent.owner === game.player && isMovable(ent.kind) && usedRef.current[0]!.kind === 'inspect') {
           game.submit({ type: 'move', player: game.player, id: ent.id, x: ent.x, y: ent.y, rot: ((ent.rot + delta) & 3) as Dir });
           return;
         }
@@ -110,7 +113,7 @@ export function Game({ load }: { load: () => Promise<GameSource> }) {
     <div className="game">
       <div ref={host} className="canvas-host" onMouseLeave={() => setHover(null)} />
       {game && history ? (
-        <Hud game={game} history={history} used={used} onTool={(t) => setUsed((all) => use(all, t))} rot={rot} onRotate={setRot} selected={selected} onSelect={select} hover={hover} />
+        <Hud game={game} history={history} used={used} onTool={(t) => setUsed((all) => use(all, t))} rot={rot} onRotate={setRot} selected={selected} onSelect={select} hover={hover} seats={seats?.(game)} />
       ) : (
         <div className="loading">{error ? `Couldn't start: ${error}` : 'Waking the groundhogs…'}</div>
       )}

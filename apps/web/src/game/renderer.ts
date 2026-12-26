@@ -216,9 +216,10 @@ export class Renderer {
   private finishMove() {
     const m = this.moving;
     this.moving = null;
-    if (!m || !m.changed || !this.game.world.entities[m.id]) return;
+    const { player } = this.game;
+    if (player === null || !m || !m.changed || !this.game.world.entities[m.id]) return;
     const t = this.moveTargetFor(m);
-    this.game.submit({ type: 'move', player: this.game.player, id: m.id, x: t.x, y: t.y, rot: t.rot });
+    this.game.submit({ type: 'move', player, id: m.id, x: t.x, y: t.y, rot: t.rot });
   }
 
   private moveTargetFor(m: NonNullable<Renderer['moving']>) {
@@ -243,6 +244,13 @@ export class Renderer {
     const i = tileIndex(w, x, y);
     const player = this.game.player;
     const tool = this.tool;
+    // Whoever only watches can look at things, but not touch them.
+    if (tool.kind === 'inspect' || player === null) {
+      const id = w.occ[i]!;
+      this.select(id === NONE ? null : id);
+      this.cb.onSelect(this.selected);
+      return;
+    }
     if (this.painting) {
       // A multi-tile building counts once per stroke, however many of its tiles the drag crosses.
       const key = tool.kind === 'demolish' && w.occ[i] !== NONE ? `e${w.occ[i]}` : `t${i}`;
@@ -250,12 +258,6 @@ export class Renderer {
       this.painted.add(key);
     }
     switch (tool.kind) {
-      case 'inspect': {
-        const id = w.occ[i]!;
-        this.select(id === NONE ? null : id);
-        this.cb.onSelect(this.selected);
-        return;
-      }
       case 'path': {
         const want = w.content.pathIndex.get(tool.path)! + 1;
         if (w.path[i] !== want && w.occ[i] === NONE && w.owner[i] === player) this.game.submit({ type: 'path', player, x, y, path: tool.path });
@@ -366,6 +368,7 @@ export class Renderer {
     const plans: Placed[] = [];
     for (const cmd of this.game.pending) plans.push(...this.plan(g, w, cmd, 0.5));
     const player = this.game.player;
+    if (player === null) return plans;
     const { hover: h, tool } = this;
     if (this.moving?.changed && w.entities[this.moving.id]) plans.push(...this.plan(g, w, { type: 'move', player, id: this.moving.id, ...this.moveTarget() }, 0.75));
     else if (!h) return plans;

@@ -24,7 +24,7 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
-    // Sign-in (Discord) is only needed to create worlds; tokens live in localStorage, in memory during SSR.
+    // Sign-in (Discord) is only needed to create worlds and play in them; tokens live in localStorage, in memory during SSR.
     Wrap: ({ children }) => (
       <ConvexAuthProvider
         client={convexQueryClient.convexClient}
