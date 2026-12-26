@@ -3,7 +3,7 @@
 The goods of every world started since the tree was added: 4 common materials, 8 gems and 130 crafted goods, in chains of up to 11 steps. The names, recipes and text are original. The size, values and difficulty follow the archived original (see the [recipedia analysis](research/recipedia-analysis.md)).
 
 - **Where it is:** `packages/content/src/tree.ts` exports `treeContent`: the tree, altars that want goods from it, and the buildings, roads and rules of the festival set. Worlds started earlier keep the content they began with.
-- **Changing it:** worlds run on it, so it is frozen like every released set. Tune it by adding another set (`apps/web/convex/game.ts`).
+- **Changing it:** worlds run on it, so it is frozen like every released set. Tune it by adding another set (`apps/web/convex/game.ts`). New worlds run on `goalsContent`, which has the same goods and other [altars](#altars).
 - **Checks:** `packages/content/test/tree.test.ts` holds the main promises below, so a new set that breaks one fails the tests. `packages/sim/test/tree.test.ts` crafts each of the 130 recipes in the real simulation.
 
 ## Compared with the original
@@ -95,7 +95,7 @@ In the engine, a craft takes about one full trip round the road that feeds it, a
 - **Trains are in the game** (RULES §3) and cross two tiles a hop, as the table assumes. Fast ones cross four. They can't harvest, though, so groundhogs must still fetch raw goods and hand them over by crane, and the all-rail column is a best case. Rail on only the long hauls between burrows helps less: May Day's loops could average 12.5 tiles instead of 11.
 - **A good layout helps nearly as much, today.** With the workshops just as far apart, one road running past all of them in turn finished the same 11 steps by hop 124 instead of 207.
 
-These figures are modelled: loop times measured in the engine, then each chain scheduled with one groundhog per input and neighbours' gems on 54-tile loops. Nobody has built a full deep layout yet, so play one before relying on them.
+These figures are modelled: loop times measured in the engine, then each chain scheduled with one groundhog per input and neighbours' gems on 54-tile loops. The deepest layouts built and run so far make a Rain Gauge or Glad Rags ([Winnable](#winnable-and-how-we-know)), so treat the rest as estimates.
 
 ### Six and eight seats
 
@@ -121,15 +121,40 @@ A practice world has one altar and every other world two. A world is complete on
 |---|---|---|---|
 | 1 | Frost | 4 Mortar, 3 Twig Brick, 2 Hotpot | 50% of the dew |
 | 2, 3 | Frost, Twins | the same, and 3 Trinket, 2 Lantern | 48% of the dew |
-| 4, 5 | Jewel, Thaw | 3 Twinkle, 2 Marbles, 1 Mosaic, and 1 Early Spring | 76% of the dew and twigs |
-| 6, 7 | Jewel, Aurora | the same three, and 1 Northern Lights | 58% of the gems |
-| 8 | Jewel, Eight | the same three, and 1 May Day | 83% of the dew |
+| 4, 5 | Jewel, Thaw | 3 Twinkle, 2 Marbles, 1 Mosaic, and 1 Rain Gauge | 38% of the gems |
+| 6, 7 | Jewel, Aurora | the same three, and 1 Rain Gauge, 1 Fireworks | 32% of the gems |
+| 8 | Winter, Spring | 1 Glad Rags each, and one of each gem: the winter four at one, the spring four at the other | 25% of the gems |
 
-- **The Frost Altar steps aside from four players up.** With Early Spring it would take more dew and clover than the usual map grows. The Jewel Altar wants mostly gems, which the big goods use least.
-- **The Jewel Altar gives every resource 2 more goods** for the rest of the day, so finishing it first makes the big one easier.
+- **They are in a set of their own,** `goalsContent` in `packages/content/src/goals.ts`: the tree with other altars. Worlds started on `treeContent` keep the altars they began with.
+- **Eight players are two teams of four.** Each team has an altar between its burrows and needs all four of its gems, so everybody is needed.
+- **The Jewel and Winter Altars give every resource 2 more goods** for the rest of the day, so finishing one of them first makes the other altar easier.
 - **Every map can do it.** It grows at least 5% more of each raw good than its altars want ([RULES §4](RULES.md#4-map-and-territory)).
 - **Four, six and eight are the sizes to aim for.** With five or seven players the altars can do without one player's gem.
-- **The big wants are meant to be extremely hard.** The harvest is enough and the timings above are modelled, but nobody has built a chain of 10 or 11 steps in one day yet.
+
+#### Winnable, and how we know
+
+`packages/layouts/wins` has a layout for 1, 2, 4 and 8 seats that finishes every altar in one day, on a map a new world can have. `apps/web/test/wins.test.ts` builds each with the commands players send and runs its day, so a change that makes one impossible fails the tests. `pnpm layout <file>` reports on any layout: what it makes, what each workshop lacks, what it costs and when it finishes.
+
+| Seats | Finished by hop, of 148 | The team pays | The most one player pays | Each earns a day |
+|---|---|---|---|---|
+| 1 | 132 | 2,108,000 | 2,108,000 | 2,700 |
+| 2 | 113 | 2,579,000 | 1,588,000 | 5,700 |
+| 4 | 82 | 3,017,000 | 2,156,000 | 6,000 to 6,900 |
+| 8 | 114 | 3,917,000 | 1,264,000 | 4,400 to 4,700 |
+
+- **A search built them, not people.** All of them run fast trains past the workshops, with groundhogs bringing raw goods to cranes beside the rails. They show that a win exists, not that it is easy to find.
+- **Three and five to seven seats have no layout of their own.** Three seats want what two do. For six and seven, Rain Gauge is made for the Thaw Altar, but nobody has yet made it and Fireworks in the same day.
+- **The deepest goods are not proven.** The Thaw, Aurora and Eight Altars of `treeContent` want Early Spring, Northern Lights and May Day. The search came one part short of Early Spring with every raw good handed to it on time. A Weather Balloon, about a third of the size, could be made that way, but no whole layout for it was found. Those goods are still in the tree, to make and sell.
+
+#### Money
+
+Prices are as they were. The most that the search could earn in a solo world by selling, for what was spent:
+
+| Spent | 20,000 | 50,000 | 120,000 | 294,000 | 777,000 |
+|---|---|---|---|---|---|
+| Earned a day | 530 | 980 | 1,540 | 2,260 | 2,370 |
+
+At 36 days an hour, money kept in use reaches the 2.1 million of the solo win in about 27 hours. Most of that comes after the first evening, while the world runs by itself, and demolishing refunds everything, so what was spent on earning goes towards the win. That suits a world meant to last several real days. A better road than the search found would be faster.
 
 ### Finding a recipe
 

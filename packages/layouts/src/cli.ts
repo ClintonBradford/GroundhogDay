@@ -1,9 +1,9 @@
 // Run a saved layout for a day and report on it: pnpm layout <file.json>
 import { readFileSync } from 'node:fs';
-import { checkContent, festivalContent, railwayContent, starterContent, treeContent } from '@groundhog/content';
+import { checkContent, festivalContent, goalsContent, railwayContent, starterContent, treeContent } from '@groundhog/content';
 import { describe, fromFile, place, report, type LayoutFile } from './index.ts';
 
-const sets = { starter: starterContent, railway: railwayContent, festival: festivalContent, tree: treeContent };
+const sets = { starter: starterContent, railway: railwayContent, festival: festivalContent, tree: treeContent, goals: goalsContent };
 
 const [path] = process.argv.slice(2);
 if (!path) {

@@ -1,5 +1,5 @@
 {
-  "content": "tree",
+  "content": "goals",
   "world": {"width":52,"height":52,"players":[{"x":13,"y":13},{"x":39,"y":13}],"altars":[{"def":"frost_altar","x":26,"y":13},{"def":"twin_altar","x":0,"y":13}],"seed":128},
   "built": [
     [1,"maypole_big",45,12,0],

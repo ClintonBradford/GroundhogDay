@@ -1,16 +1,16 @@
 /**
  * A model railway for Storybook, run by the real simulation, with the pieces that are drawn but not in the game yet.
  */
-import { checkContent, treeContent, type ContentInput } from '@groundhog/content';
+import { checkContent, goalsContent, type ContentInput } from '@groundhog/content';
 import { applyCommand, createWorld, NONE, placeNode, rng, tileIndex, wrapX, wrapY, type Command, type Dir, type World } from '@groundhog/sim';
 
 const free = { base: 0, step: 0 };
 
 /** The game's content, with stand-ins for planned buildings. */
 export const plannedContent: ContentInput = {
-  ...treeContent,
+  ...goalsContent,
   buildings: [
-    ...treeContent.buildings,
+    ...goalsContent.buildings,
     { id: 'home_twins', name: 'Twin Hole', kind: 'home', w: 1, h: 1, roles: ['spawn'], walkers: 2, cost: free },
     { id: 'workshop_thrifty', name: 'Thrifty Workshop', kind: 'workshop', w: 2, h: 2, roles: ['in', 'solid', 'in', 'out'], cost: free },
   ],

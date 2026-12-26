@@ -93,6 +93,7 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   - **Trains and cranes** (RULES §3 and §5), in worlds started since: trains, jump trains and fast trains on rails, and cranes that pass goods between walkers, straight across or round a corner. The bottom bar has a drawer for each kind of thing.
   - **The full goods tree** ([GOODS.md](GOODS.md)), in worlds started since: 130 recipes up to 11 steps deep, altars that want them, worlds for up to eight players, and a Burrowpedia to find and choose recipes in.
   - **Maps with regions** ([RULES §4](RULES.md#4-map-and-territory)): places where one resource is common, open ground to build on, and always enough for the altars.
+  - **Altars that can be filled** ([GOODS.md](GOODS.md#altars)), in worlds started since, and `packages/layouts`: a tool that runs a layout without a browser, and layouts that win.
 - Tests:
   - `packages/sim` and `packages/content`: unit tests, including wrap-around movement, crafting, placement and determinism.
   - `apps/web/test/convex`: the Convex functions, run by `convex-test` with the real Convex Auth component.
@@ -113,7 +114,7 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
 
 Each step is its own pull request, or a few, in this order:
 
-1. **Prove the goals can be met.** Until now the timings of deep goods are only modelled ([GOODS.md](GOODS.md)).
+1. **Prove the goals can be met.** Done: see [Winnable, and how we know](GOODS.md#winnable-and-how-we-know).
    - A tool that runs a layout without a browser and reports its goods, bottlenecks, cost and finish time.
    - Winning layouts for 1, 2, 4 and 8 players on real maps, kept as tests.
    - How fast money comes in, including overnight, against what a winning layout costs.

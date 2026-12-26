@@ -1,4 +1,4 @@
-import { checkContent, festivalContent, railwayContent, starterContent, treeContent, type CheckedContent } from '@groundhog/content';
+import { checkContent, festivalContent, goalsContent, railwayContent, starterContent, treeContent, type CheckedContent } from '@groundhog/content';
 import { SIM_RULES, type CreateWorldOptions } from '@groundhog/sim';
 
 /**
@@ -11,9 +11,10 @@ export const CONTENT: Record<string, CheckedContent> = {
   railway: checkContent(railwayContent),
   festival: checkContent(festivalContent),
   tree: checkContent(treeContent),
+  goals: checkContent(goalsContent),
 };
 /** The content new worlds start on. */
-export const NEW_WORLD_CONTENT = 'tree';
+export const NEW_WORLD_CONTENT = 'goals';
 /** The content of worlds from before they recorded it. */
 const FIRST_CONTENT = 'starter';
 
@@ -114,9 +115,8 @@ export function layoutFor(seats: number): Layout {
     { x: 91, y: 39 },
   ];
   // Altars sit midway between neighbours (on the torus there are two such points per pair). With more than one
-  // seat, the second altar needs several players' gems. From four, it wants the best good that so many can make;
-  // five and seven can do without one of them (docs/GOODS.md).
-  const best = seats === 8 ? 'eight_altar' : seats >= 6 ? 'aurora_altar' : 'thaw_altar';
+  // seat, at least one of them needs several players' gems. Five and seven can do without one player's, and eight
+  // work as two teams of four, each with its own altar (docs/GOODS.md).
   const altars =
     seats === 1
       ? [{ def: 'frost_altar', x: 13, y: 0 }]
@@ -126,8 +126,8 @@ export function layoutFor(seats: number): Layout {
             { def: 'twin_altar', x: 0, y: 13 },
           ]
         : [
-            { def: seats === 3 ? 'frost_altar' : 'jewel_altar', x: 26, y: 26 },
-            { def: seats === 3 ? 'twin_altar' : best, x: columns === 4 ? 78 : 0, y: 0 },
+            { def: seats === 3 ? 'frost_altar' : seats === 8 ? 'winter_altar' : 'jewel_altar', x: 26, y: 26 },
+            { def: seats === 3 ? 'twin_altar' : seats === 8 ? 'spring_altar' : seats >= 6 ? 'aurora_altar' : 'thaw_altar', x: columns === 4 ? 78 : 0, y: 0 },
           ];
   return { width: 26 * columns, height: 52, players: all.slice(0, seats), altars };
 }
