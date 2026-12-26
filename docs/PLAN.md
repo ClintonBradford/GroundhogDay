@@ -99,28 +99,42 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   - `pnpm smoke`: practice in Edge.
   - `pnpm smoke:trains`: a railway and a crane in Edge.
   - `pnpm smoke:mp`: two browsers share a world, agree on state hashes, and match the server's snapshot after a reload.
-- Next:
-  - **Phase 2 polish:** path-drag preview and undo; show other players' names and presence.
-  - **Phase 3:** play deep layouts, and tune the altars and prices from that.
-  - **Phase 4 remainder:**
-    - auth to replace browser session tokens;
-    - spectators and leaving a seat;
-    - early structural rejection, if needed (see "As built" below);
-    - the load test;
-    - a cloud deployment (`node_modules/convex/docs/auth.md`).
-- **Core co-op loop (started):**
-  - buildable maypoles;
-  - frozen altars that end the world when filled;
-  - shared credit for goods made from several players' resources;
-  - gems;
-  - independent days; dead-end stops; act-on-arrival.
-- **Next:** shrines.
+- Next: the [road to v1.0](#road-to-v10).
 - Waiting on decisions: the open questions in `docs/RULES.md` §9.
 - **Dev setup:**
   - Node is pinned per-project through `devEngines`, so nothing is installed globally. Run everything through `pnpm`.
   - `pnpm dev` starts the local Convex backend and Vite together at http://localhost:3000. `pnpm test`, `pnpm typecheck`, `pnpm smoke`, `pnpm smoke:trains` and `pnpm smoke:mp` (with `pnpm dev` running) do what they say.
 
+## Road to v1.0
+
+**Goal:** a group of friends can learn the game, build together and really finish a world.
+
+**Decided:** no shrines or totems in v1.0. Playing in a shared world will need a Discord sign-in; practice stays open to all.
+
+Each step is its own pull request, or a few, in this order:
+
+1. **Prove the goals can be met.** Until now the timings of deep goods are only modelled ([GOODS.md](GOODS.md)).
+   - A tool that runs a layout without a browser and reports its goods, bottlenecks, cost and finish time.
+   - Winning layouts for 1, 2, 4 and 8 players on real maps, kept as tests.
+   - How fast money comes in, including overnight, against what a winning layout costs.
+   - Altars and prices tuned from that, in a new content set. Extremely hard is fine; impossible is not.
+2. **Seats that belong to people.**
+   - Seats tied to the Discord account, so that they work on any device, with the Discord name. Players who have a seat in their browser can claim it when they sign in.
+   - Leaving a seat, and taking over one that was left or unused for 3 days, with its land, buildings and gem. Many worlds can't be finished without every player's gem.
+   - Opening a link only watches; a button takes a seat. Full and finished worlds can be watched too.
+   - Guest play stays on test deployments (`ANONYMOUS_WORLDS`): previews can't use Discord, and the browser tests need it.
+3. **See and talk to each other.** Names and colours on burrows, a list of players with their gems and who is online, the owner of any building, pings on the map, and a short chat with limits.
+4. **Teach it and end it.** A short guided start in practice, a results screen with the days taken and each player's share, and a "while you were away" summary.
+5. **Prove it holds up.** A load test with 8 players and 500+ groundhogs, the browser tests in CI, and a trial with real players on dev.
+6. **Polish and release.** Sound with a mute button, touch panning and zooming, a licence, then the tag `v1.0.0`.
+
+**Done when** every layout of step 1 wins in the tests, and a real group has finished a world of four or more without help.
+
+**After v1.0:** shrines, totems, building unlocks, the other planned buildings, level crossings, recipe levels and freeform workshops. The chunked tables and tile leases under [Conflict resolution](#conflict-resolution) come only if the load test shows a need.
+
 ## Phases
+
+The original plan, by phase. What is left of it is in the road to v1.0.
 
 ### Phase 0: Research and rules spec
 - A draft is done (`docs/RULES.md`).
