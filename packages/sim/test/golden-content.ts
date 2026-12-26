@@ -31,6 +31,11 @@ export const goldenContent = checkContent({
     { id: 'den', name: 'Den', kind: 'home', w: 1, h: 1, roles: ['spawn'], walkers: 2, cost: { base: 3000, step: 500 } },
     { id: 'small', name: 'Small Workshop', kind: 'workshop', w: 2, h: 2, roles: ['in', 'in', 'in', 'out'], cost: { base: 10000, step: 0 } },
     { id: 'large', name: 'Large Workshop', kind: 'workshop', w: 3, h: 2, roles: ['in', 'in', 'in', 'solid', 'out', 'solid'], cost: { base: 20000, step: 1000 } },
+    { id: 'train', name: 'Train', kind: 'home', w: 1, h: 1, roles: ['spawn'], walkers: 1, train: { speed: 2 }, cost: { base: 2000, step: 100 } },
+    { id: 'jumper', name: 'Jump Train', kind: 'home', w: 1, h: 1, roles: ['spawn'], walkers: 1, train: { speed: 2, jumps: true }, cost: { base: 2000, step: 100 } },
+    { id: 'express', name: 'Fast Train', kind: 'home', w: 1, h: 1, roles: ['spawn'], walkers: 1, train: { speed: 4 }, cost: { base: 2000, step: 100 } },
+    { id: 'crane', name: 'Crane', kind: 'crane', w: 1, h: 1, roles: ['crane'], takes: 2, cost: { base: 1500, step: 100 } },
+    { id: 'elbow', name: 'Elbow', kind: 'crane', w: 1, h: 1, roles: ['crane'], takes: 1, cost: { base: 1500, step: 100 } },
     { id: 'maypole', name: 'Maypole', kind: 'tower', w: 1, h: 1, roles: ['solid'], radius: 7, cost: { base: 4000, step: 4000 } },
     {
       id: 'near_altar',
@@ -60,6 +65,7 @@ export const goldenContent = checkContent({
   paths: [
     { id: 'dirt', name: 'Dirt', hops: 2, cost: { base: 60, step: 5 } },
     { id: 'stone', name: 'Stone', hops: 1, cost: { base: 100, step: 7 } },
+    { id: 'rail', name: 'Rail', hops: 1, rail: true, cost: { base: 150, step: 5 } },
   ],
   nodes: [
     { id: 'shrub', name: 'Shrub', good: 'twig', yield: 3 },

@@ -8,49 +8,11 @@ import { shade, type Brush } from './brush.ts';
 import { boardSprite, CREAM, SUNNY } from './buildings.ts';
 import { drawGood } from './goods.ts';
 import { crescent, leaf, PLAIN, star } from './goods/kit.ts';
-import { arc, at, blob, curve, disc, drum, ellipse, fluff, line, move, poly, rect, type Pt } from './shapes.ts';
+import { arc, blob, curve, ellipse, fluff, line, move, poly, rect, type Pt } from './shapes.ts';
 import { turned } from './solids.ts';
 
 const WOOD = 0xe6b06c;
 const DARK_WOOD = 0xb8733f;
-
-// ---------- hand-off ----------
-
-/**
- * A wooden arm that takes a good from one groundhog and swings it round to another. `heading` is where the arm points
- * just now and `from` and `to` where it takes and gives, in eighths of a turn clockwise from north.
- */
-export function handoffSprite(player: number, from: number, to: number, heading: number, good: string | null): Sprite {
-  return { name: `hand-off ${player} ${from} ${to} ${heading} ${good}`, box: [-47, -72, 50, 14], draw: (b) => handoff(b, ownerColour(player), from, to, heading, good) };
-}
-
-function handoff(b: Brush, colour: number, from: number, to: number, heading: number, good: string | null) {
-  b.shape(drum(0, 0, -0.02, 0.13, 0.37, 0.35), DARK_WOOD, { ink: 1.8 });
-  b.shape(disc(0, 0, 0.13, 0.35), WOOD, { ink: 1.6 });
-  // Painted on the stump: which way it swings.
-  const swing = ((to - from + 12) % 8) - 4;
-  const ring = (t: number, r: number) => turned(from + (swing === -4 ? 4 : swing) * t).at(r, 0, 0.13);
-  const neck = swing === -4 ? 0.72 : 0.5;
-  const steps = Array.from({ length: 11 }, (_, i) => (i / 10) * neck);
-  b.shape(poly([...steps.map((t) => ring(t, 0.28)), ring(neck, 0.34), ring(1, 0.235), ring(neck, 0.13), ...[...steps].reverse().map((t) => ring(t, 0.19))]), colour, { ink: 1.2, flat: true });
-  const f = turned(heading);
-  const near = f.seen(1, 0);
-  const arm = () => {
-    const [shoulder, elbow, hand] = [f.at(0, 0, 0.66), f.at(0.34, 0, 0.84), f.at(0.72, 0, 0.62)];
-    b.tubes([[curve(shoulder, elbow, hand), 4.4]], WOOD, 1.5);
-    const [x, y] = hand;
-    if (good) b.at(x, y - 3, 0, 1.05, () => drawGood(b, good));
-    b.shape(ellipse(x, y + 1.6, 4.6, 3), colour, { ink: 1.4 });
-    // A big glove, palm up.
-    b.shape(blob([x - 9, y - 6.4], [x - 5, y - 3.4], [x + 4, y - 3.4], [x + 8.6, y - 7], [x + 9.6, y - 2.6], [x + 4, y + 2.4], [x - 4, y + 2.6], [x - 9.6, y - 1.8]), PAPER, { ink: 1.6 });
-  };
-  const post = () => {
-    const [, foot] = at(0, 0, 0.13);
-    b.shape(poly([[-4.4, foot + 1], [-3.4, foot - 20], [3.4, foot - 20], [4.4, foot + 1]], 1), colour, { ink: 1.7 });
-    b.shape(ellipse(0, foot - 22, 5.4, 5), SUNNY, { ink: 1.5 });
-  };
-  for (const part of near ? [post, arm] : [arm, post]) part();
-}
 
 // ---------- fling pair ----------
 

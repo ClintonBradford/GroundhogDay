@@ -4,8 +4,11 @@ import {
   addEntity,
   areaFree,
   claim,
+  empty,
   footprint,
+  isBuilt,
   isDaytime,
+  isMovable,
   NONE,
   occupy,
   recomputeTerritory,
@@ -27,9 +30,9 @@ export type Command =
   | { type: 'path'; player: number; x: number; y: number; /** Path id, or null to remove. */ path: string | null }
   | { type: 'demolish'; player: number; id: number }
   | { type: 'setRecipe'; player: number; id: number; recipe: string | null }
-  /** Move (and/or rotate) one of the player's holes or workshops, for free. Maypoles and paths cannot be moved. */
+  /** Move (and/or rotate) one of the player's holes, depots, workshops or cranes, for free. Maypoles and paths cannot be moved. */
   | { type: 'move'; player: number; id: number; x: number; y: number; rot: Dir }
-  /** Remove every home, workshop, maypole and path the player owns, refunding them all: a clean slate. */
+  /** Remove every building and path the player owns but their burrow, refunding them all: a clean slate. */
   | { type: 'clear'; player: number }
   /** Build a list of things again, in order (undoing a demolition). Items that no longer fit are skipped. */
   | { type: 'rebuild'; player: number; items: Built[] };
@@ -191,7 +194,7 @@ function apply(w: World, cmd: Command): CommandResult {
       if (e.owner !== p.id) return { ok: false, reason: 'not_yours' };
       // Maypoles stay put: moving one would shift territory, and contested ground goes to the oldest claim,
       // so a moved maypole could take ground (and what stands on it) from a neighbour.
-      if (e.kind !== 'home' && e.kind !== 'workshop') return { ok: false, reason: 'cannot_move' };
+      if (!isMovable(e.kind)) return { ok: false, reason: 'cannot_move' };
       if (!onMap(w, cmd.x, cmd.y)) return { ok: false, reason: 'out_of_bounds' };
       const def = c.buildings.get(e.def)!;
       const fp = footprint(def, cmd.rot);
@@ -210,13 +213,8 @@ function apply(w: World, cmd: Command): CommandResult {
       if (!areaFree(w, cmd.x, cmd.y, fp.w, fp.h)) return restore('occupied');
       Object.assign(e, { x: cmd.x, y: cmd.y, rot: cmd.rot, w: fp.w, h: fp.h, roles: fp.cells });
       occupy(w, e);
-      if (e.kind === 'workshop') {
-        // A moved workshop keeps its recipe but starts empty.
-        e.slots.fill(NONE);
-        e.slotBy.fill(0);
-        e.output = NONE;
-        e.outputBy = 0;
-      }
+      // A moved workshop keeps its recipe but starts empty, and so does a crane.
+      if (e.kind === 'workshop' || e.kind === 'crane') empty(e);
       if (e.kind === 'home') {
         // Its groundhogs start again from the new spot, as for a hole built mid-day.
         w.walkers = w.walkers.filter((k) => k.home !== e.id);
@@ -228,7 +226,7 @@ function apply(w: World, cmd: Command): CommandResult {
     case 'clear': {
       let removed = 0;
       for (const e of w.entities)
-        if (e && e.owner === p.id && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower')) {
+        if (e && e.owner === p.id && isBuilt(e.kind)) {
           removeBuilding(w, p, e);
           removed++;
         }
@@ -285,7 +283,7 @@ function apply(w: World, cmd: Command): CommandResult {
       const e = w.entities[cmd.id];
       if (!e) return { ok: false, reason: 'not_found' };
       if (e.owner !== p.id) return { ok: false, reason: 'not_yours' };
-      if (e.kind === 'burrow' || e.kind === 'node' || e.kind === 'altar') return { ok: false, reason: 'cannot_demolish' };
+      if (!isBuilt(e.kind)) return { ok: false, reason: 'cannot_demolish' };
       if (e.kind === 'tower') {
         // The ground it melted refreezes, unless another burrow or maypole holds it. Refuse if that would
         // strand any of the player's roads or buildings.
@@ -337,7 +335,7 @@ export function builtAt(w: World, player: number, x: number, y: number): Built |
   const id = w.occ[i]!;
   if (id !== NONE) {
     const e = w.entities[id]!;
-    return e.owner === player && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower') ? builtEntity(e) : null;
+    return e.owner === player && isBuilt(e.kind) ? builtEntity(e) : null;
   }
   if (w.path[i] !== 0 && w.owner[i] === player) return { kind: 'path', x: x, y: y, path: w.content.paths[w.path[i]! - 1]!.id };
   return null;
@@ -348,7 +346,7 @@ export function builtAt(w: World, player: number, x: number, y: number): Built |
  * melt the ground the rest stands on), then buildings, then paths.
  */
 export function builtBy(w: World, player: number): Built[] {
-  const mine = w.entities.filter((e): e is Entity => !!e && e.owner === player && (e.kind === 'home' || e.kind === 'workshop' || e.kind === 'tower'));
+  const mine = w.entities.filter((e): e is Entity => !!e && e.owner === player && isBuilt(e.kind));
   const paths: Built[] = [];
   for (let i = 0; i < w.path.length; i++)
     if (w.path[i] !== 0 && w.owner[i] === player)

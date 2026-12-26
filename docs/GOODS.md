@@ -91,8 +91,8 @@ In the engine, a craft takes about one full trip round the road that feeds it, a
 | Harvest per real hour | 100% | 69% | 53% | 100% |
 
 - **Longer days cost income.** A 296-hop day gives the same relief as rail, but nodes restock about half as often in real time.
-- **Trains fit the original better.** Its day was 148 hops too, and its tracks and stations were boss rewards. They would suit late altars here.
-- **Trains need engine work.** The table assumes carts that cross two tiles a hop, and the fastest path today is one. Rail on only the long hauls between burrows helps less: May Day's loops could average 12.5 tiles instead of 11.
+- **Trains fit the original better.** Its day was 148 hops too, and its tracks and stations were boss rewards that could then be used from the start of a game.
+- **Trains are in the game** (RULES §3) and cross two tiles a hop, as the table assumes. Fast ones cross four. They can't harvest, though, so groundhogs must still fetch raw goods and hand them over by crane, and the all-rail column is a best case. Rail on only the long hauls between burrows helps less: May Day's loops could average 12.5 tiles instead of 11.
 - **A good layout helps nearly as much, today.** With the workshops just as far apart, one road running past all of them in turn finished the same 11 steps by hop 124 instead of 207.
 
 These figures are modelled: loop times measured in the engine, then each chain scheduled with one groundhog per input and neighbours' gems on 54-tile loops. Nobody has built a full deep layout yet, so play one before relying on them.

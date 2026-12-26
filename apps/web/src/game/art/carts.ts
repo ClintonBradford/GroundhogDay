@@ -1,4 +1,5 @@
 /** Carts on rails, each with a groundhog aboard. They are built from solids, so that they can turn through a bend. */
+import type { Train } from '@groundhog/sim';
 import { ownerColour } from '../palette.ts';
 import type { Sprite } from './bake.ts';
 import { shade, type Brush } from './brush.ts';
@@ -6,7 +7,7 @@ import { drawHog, looks, type HogPose } from './hogs.ts';
 import { arc, at, disc, drum, ellipse, fluff, hull, line, poly, type Pt } from './shapes.ts';
 import { barrel, level, sides, turned, type Box, type Frame } from './solids.ts';
 
-/** A slow wooden tub, a fast little engine, and one on springs that can jump over oncoming traffic. */
+/** An ordinary train is a wooden tub, a fast one a little engine, and one on springs can jump over oncoming traffic. */
 export type Rig = 'tub' | 'engine' | 'springer';
 
 export interface CartPose {
@@ -26,8 +27,8 @@ const IRON = 0x6f6788;
 const GOLD = 0xffd24d;
 const CREAM = 0xfff6e0;
 
-/** Which cart comes out of a station, by the end of its id: `rail_engine`, `rail_springer`, and tubs from all others. */
-export const rigOf = (station: string): Rig => (['engine', 'springer'] as const).find((rig) => station.endsWith(rig)) ?? 'tub';
+/** What a kind of train looks like. */
+export const rigOf = ({ speed, jumps }: Train): Rig => (jumps ? 'springer' : speed > 2 ? 'engine' : 'tub');
 
 /** How high the driver's feet are, in px. */
 const FLOOR: Record<Rig, number> = { tub: 6, engine: 9, springer: 16 };

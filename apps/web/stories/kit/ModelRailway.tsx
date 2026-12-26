@@ -9,7 +9,7 @@ import { content } from './pieces.ts';
 const BRUSHES: ReadonlyArray<readonly [label: string, tool: Tool]> = [
   ['Look', { kind: 'inspect' }],
   ...content.paths.map((p) => [p.name, { kind: 'path', path: p.id }] as const),
-  ...['home', 'home_twins', 'rail_tub', 'rail_engine', 'rail_springer'].map((id) => [content.buildings.find((b) => b.id === id)!.name, { kind: 'build', building: id }] as const),
+  ...['home', 'home_twins', 'depot', 'depot_jump', 'depot_fast', 'crane', 'crane_right', 'crane_left'].map((id) => [content.buildings.find((b) => b.id === id)!.name, { kind: 'build', building: id }] as const),
   ['Remove', { kind: 'demolish' }],
 ];
 
@@ -52,8 +52,8 @@ export function ModelRailway() {
   return (
     <section className="railway">
       <p className="muted">
-        Pick a brush and paint. Drag with the right button to look around, scroll to zoom, R turns what you build. Leave a gap between roads and rails: the
-        simulation can't tell them apart yet, so groundhogs would wander onto the line.
+        Pick a brush and paint. Drag with the right button to look around, scroll to zoom, R turns what you build. Trains
+        keep to rails and groundhogs to roads, and cranes pass goods from one to the other.
       </p>
       <div>
         {BRUSHES.map(([label, t]) => (

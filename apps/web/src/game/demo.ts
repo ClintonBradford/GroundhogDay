@@ -1,8 +1,7 @@
 /**
- * A model railway for Storybook: the pieces that are drawn but not in the game yet, run by the real simulation.
- * The simulation knows no difference between rails and roads, so on these maps the two never touch.
+ * A model railway for Storybook, run by the real simulation, with the pieces that are drawn but not in the game yet.
  */
-import { checkContent, starterContent, type ContentInput } from '@groundhog/content';
+import { checkContent, railwayContent, type ContentInput } from '@groundhog/content';
 import { goodsTree } from '@groundhog/content/tree';
 import { applyCommand, createWorld, NONE, placeNode, rng, tileIndex, wrapX, wrapY, type Command, type Dir, type World } from '@groundhog/sim';
 import { addDrawings } from './art/goods.ts';
@@ -11,19 +10,14 @@ import { tree } from './art/goods/tree.ts';
 addDrawings(tree);
 
 const free = { base: 0, step: 0 };
-const home = (id: string, name: string, walkers = 1) => ({ id, name, kind: 'home' as const, w: 1, h: 1, roles: ['spawn' as const], walkers, cost: free });
 
-/** The game's content with the proposed goods (docs/GOODS.md), and stand-ins for rails, stations and other planned buildings. */
+/** The game's content with the proposed goods (docs/GOODS.md), and stand-ins for planned buildings. */
 export const plannedContent: ContentInput = {
-  ...starterContent,
+  ...railwayContent,
   ...goodsTree,
-  paths: [...starterContent.paths, { id: 'rail', name: 'Rails', hops: 1, cost: free }],
   buildings: [
-    ...starterContent.buildings,
-    home('home_twins', 'Twin Hole', 2),
-    home('rail_tub', 'Tub Shed'),
-    home('rail_engine', 'Engine Shed'),
-    home('rail_springer', 'Springer Shed'),
+    ...railwayContent.buildings,
+    { id: 'home_twins', name: 'Twin Hole', kind: 'home', w: 1, h: 1, roles: ['spawn'], walkers: 2, cost: free },
     { id: 'workshop_thrifty', name: 'Thrifty Workshop', kind: 'workshop', w: 2, h: 2, roles: ['in', 'solid', 'in', 'out'], cost: free },
   ],
 };
@@ -80,8 +74,8 @@ export function scatter(w: World, seed: number, count: number) {
 }
 
 /**
- * Three lines past one burrow. Tubs and engines go round rings that cross. The springers share a single track, in both
- * directions, and take what the workshop makes; groundhogs bring its ingredients by road. One of them is lost.
+ * Three lines past one burrow. An ordinary train and a fast one go round rings that cross. The jump trains share a
+ * single track, in both directions, and take what the workshop makes; groundhogs bring its ingredients by road. One of them is lost.
  */
 const railway = [
   '...........................',
@@ -113,7 +107,7 @@ export function modelRailway(): World {
   const w = createWorld({ content: checkContent(plannedContent), width: 40, height: 40, seed: 5, generateNodes: false, players: [{ x: 19, y: 18 }], altars: [] });
   w.players[0]!.money = 1e9;
   claim(w, 0, 19, 19, 16.5, 14.5);
-  layOut(w, 0, 6, 8, railway, { H: ['home_twins', 1], T: ['rail_tub', 1], E: ['rail_engine', 2], J: ['rail_springer', 0], K: ['rail_springer', 0], W: ['workshop_small', 3, 'kindling'] });
+  layOut(w, 0, 6, 8, railway, { H: ['home_twins', 1], T: ['depot', 1], E: ['depot_fast', 2], J: ['depot_jump', 0], K: ['depot_jump', 0], W: ['workshop_small', 3, 'kindling'] });
   scatter(w, 3, 40);
   return w;
 }

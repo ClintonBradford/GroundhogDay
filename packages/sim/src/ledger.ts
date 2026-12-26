@@ -41,7 +41,7 @@ export function projectDay(w: World): DayProjection {
     // A day without commands only reads the layout arrays, burrows, holes and maypoles, so they can be shared.
     entities: w.entities.map((e) => {
       if (e?.kind === 'node') return { ...e };
-      if (e?.kind === 'workshop') return { ...e, slots: e.slots.map(() => NONE), slotBy: e.slotBy.map(() => 0), output: NONE, outputBy: 0 };
+      if (e?.kind === 'workshop' || e?.kind === 'crane') return { ...e, slots: e.slots.map(() => NONE), slotBy: e.slotBy.map(() => 0), output: NONE, outputBy: 0 };
       // Every altar starts the day with nothing delivered.
       if (e?.kind === 'altar') return { ...e, delivered: e.delivered.map(() => 0) };
       return e;
@@ -49,6 +49,7 @@ export function projectDay(w: World): DayProjection {
     players: w.players.map((p) => ({ ...p })),
     walkers: [],
     events: [],
+    trails: null,
     ledger: w.players.map(() => 0),
     sales: w.players.map(() => ({})),
     altarSales: w.players.map(() => ({})),

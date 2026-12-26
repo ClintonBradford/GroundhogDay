@@ -1,4 +1,4 @@
-import { checkContent, starterContent, type CheckedContent } from '@groundhog/content';
+import { checkContent, railwayContent, starterContent, type CheckedContent } from '@groundhog/content';
 import { SIM_RULES } from '@groundhog/sim';
 
 /**
@@ -6,9 +6,9 @@ import { SIM_RULES } from '@groundhog/sim';
  * and commands only make sense with it. So don't edit a set that has been released: add another, and start new
  * worlds on that (test/content.test.ts).
  */
-export const CONTENT: Record<string, CheckedContent> = { starter: checkContent(starterContent) };
+export const CONTENT: Record<string, CheckedContent> = { starter: checkContent(starterContent), railway: checkContent(railwayContent) };
 /** The content new worlds start on. */
-export const NEW_WORLD_CONTENT = 'starter';
+export const NEW_WORLD_CONTENT = 'railway';
 /** The content of worlds from before they recorded it. */
 const FIRST_CONTENT = 'starter';
 

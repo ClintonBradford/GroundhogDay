@@ -54,6 +54,7 @@ export function fromSnapshot(content: CheckedContent, s: Snapshot): World {
     players: snap.players,
     walkers: snap.walkers,
     events: [],
+    trails: new Map(),
     layoutVersion: 0,
     ledger: null,
     sales: null,

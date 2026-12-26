@@ -89,11 +89,13 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   - **Phase 4 MVP:** Convex on a local deployment, with no account needed. Covers worlds, seats, the ordered command log, scheduled authoritative snapshots, and the lobby at `/`.
     - The world is a torus (RULES §4). The renderer draws each layer once and shows it as copies shifted by whole map periods, so the plane repeats seamlessly.
     - `NetGame` (`/w/$worldId`) replays the log on the server clock, with checkpoints, rollback for late commands, and resync when a snapshot hash differs.
-  - **Art:** the look of RULES §10, with drawings for everything in the game and most of what is planned: the goods tree, rails and carts, and the other buildings ([ART.md](ART.md)).
+  - **Art:** the look of RULES §10, with drawings for everything in the game and most of what is planned: the goods tree and the other buildings ([ART.md](ART.md)).
+  - **Trains and cranes** (RULES §3 and §5), in worlds started since: trains, jump trains and fast trains on rails, and cranes that pass goods between walkers, straight across or round a corner. The bottom bar has a drawer for each kind of thing.
 - Tests:
   - `packages/sim` and `packages/content`: unit tests, including wrap-around movement, crafting, placement and determinism.
   - `apps/web/test/convex`: the Convex functions, run by `convex-test` with the real Convex Auth component.
   - `pnpm smoke`: practice in Edge.
+  - `pnpm smoke:trains`: a railway and a crane in Edge.
   - `pnpm smoke:mp`: two browsers share a world, agree on state hashes, and match the server's snapshot after a reload.
 - Next:
   - **Phase 2 polish:** path-drag preview and undo; show other players' names and presence.
@@ -110,11 +112,11 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   - shared credit for goods made from several players' resources;
   - gems;
   - independent days; dead-end stops; act-on-arrival.
-- **Next:** hand-off buildings for trading across borders, shrines, and the first recipe tree tuned for altars.
+- **Next:** shrines, and the first recipe tree tuned for altars.
 - Waiting on decisions: the open questions in `docs/RULES.md` §9.
 - **Dev setup:**
   - Node is pinned per-project through `devEngines`, so nothing is installed globally. Run everything through `pnpm`.
-  - `pnpm dev` starts the local Convex backend and Vite together at http://localhost:3000. `pnpm test`, `pnpm typecheck`, `pnpm smoke` and `pnpm smoke:mp` (with `pnpm dev` running) do what they say.
+  - `pnpm dev` starts the local Convex backend and Vite together at http://localhost:3000. `pnpm test`, `pnpm typecheck`, `pnpm smoke`, `pnpm smoke:trains` and `pnpm smoke:mp` (with `pnpm dev` running) do what they say.
 
 ## Phases
 
