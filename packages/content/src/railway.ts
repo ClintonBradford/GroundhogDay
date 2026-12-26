@@ -2,12 +2,16 @@ import type { ContentInput } from './schema.ts';
 import { starterContent } from './starter.ts';
 
 /**
- * The starter set with rails, trains and cranes (RULES §3 and §5). Prices are the original's where they are known:
- * those of the jump and fast trains are placeholders until Phase 3 balancing.
+ * The starter set with rails, trains and cranes (RULES §3 and §5). Prices start at the original's where they are known,
+ * and at our own for jump and fast trains. Those of roads and rails rise about half as fast as in the original.
  */
 export const railwayContent: ContentInput = {
   ...starterContent,
-  paths: [...starterContent.paths, { id: 'rail', name: 'Rails', hops: 1, rail: true, cost: { base: 1000, step: 100 } }],
+  paths: [
+    { id: 'dirt', name: 'Dirt Track', hops: 2, cost: { base: 60, step: 3 } },
+    { id: 'flagstone', name: 'Flagstone Run', hops: 1, cost: { base: 100, step: 4 } },
+    { id: 'rail', name: 'Rails', hops: 1, rail: true, cost: { base: 1000, step: 50 } },
+  ],
   buildings: [
     ...starterContent.buildings,
     { id: 'depot', name: 'Train Depot', kind: 'home', w: 1, h: 1, roles: ['spawn'], walkers: 1, train: { speed: 2 }, cost: { base: 2000, step: 500 } },

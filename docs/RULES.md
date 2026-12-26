@@ -76,7 +76,7 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
 
 ## 5. Buildings [W, retheme D]
 
-Costs rise linearly with each one built: the first costs C, then each next one costs Δ more.
+Costs rise linearly with each one built: the first costs C, then each next one costs Δ more. **[D]** For paths and rails, Δ is about half the original's: 3 for a dirt track, 4 for flagstones and 50 for rails. Worlds started before trains keep the original's 5 and 7.
 
 **[D] Demolishing:**
 - **Full refund at the latest price.** Removing anything (building or path) refunds what the next one would cost after the removal, which is the most recent price paid. Building and demolishing therefore always net to zero, in any order. For example, with maypoles at 4,000, 8,000 and 12,000, removing the first refunds 12,000, and the next one costs 12,000 again. Replacing a path with another kind refunds the old one.
@@ -99,7 +99,7 @@ Costs rise linearly with each one built: the first costs C, then each next one c
 | Crane | 1×1 | The original's hand-off. Takes a good from a walker on one side and gives it to a walker on another: straight across, or round a corner (one kind for each direction). It holds one good and takes a hop to swing. Cannot load into or out of buildings. This is how players trade. **[D]** Its owner earns no share for it. |
 | Fling pair | 2×2 | Throws a good to a matching fling pair in line with it. |
 | Rails | 1×1 | For trains only (§3). |
-| Depot | 1×1 | One train comes out each morning. There is one kind each for trains, jump trains and fast trains. The prices of the last two are placeholders. |
+| Depot | 1×1 | One train comes out each morning. There is one kind each for trains, jump trains and fast trains. **[D]** The last two start at 4,000 and 8,000, as the wiki doesn't give their prices. |
 | Message post | 1×1 | Chat inside the world. Can be placed in another player's territory. |
 
 - Most buildings can be rotated to four orientations.
@@ -196,7 +196,7 @@ What it would need here:
 ## 9. Open questions
 - Freeform mode: design a prefix-free recipe tree (deferred; section 5).
 - The exact queueing rule for walkers waiting behind each other.
-- Level crossings between roads and rails, and prices for jump trains and fast trains.
+- Level crossings between roads and rails.
 - Retheme names for the remaining concepts (shrines, totems).
 
 Settled: no recipe levels in this version (§6); days are independent; walkers never turn back and act only on arrival; maypoles for expansion; gems; altars; art direction (§10).
