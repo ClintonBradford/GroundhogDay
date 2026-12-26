@@ -92,6 +92,7 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   - **Art:** the look of RULES §10, with drawings for everything in the game and most of what is planned ([ART.md](ART.md)).
   - **Trains and cranes** (RULES §3 and §5), in worlds started since: trains, jump trains and fast trains on rails, and cranes that pass goods between walkers, straight across or round a corner. The bottom bar has a drawer for each kind of thing.
   - **The full goods tree** ([GOODS.md](GOODS.md)), in worlds started since: 130 recipes up to 11 steps deep, altars that want them, worlds for up to eight players, and a Burrowpedia to find and choose recipes in.
+  - **Maps with regions** ([RULES §4](RULES.md#4-map-and-territory)): places where one resource is common, open ground to build on, and always enough for the altars.
 - Tests:
   - `packages/sim` and `packages/content`: unit tests, including wrap-around movement, crafting, placement and determinism.
   - `apps/web/test/convex`: the Convex functions, run by `convex-test` with the real Convex Auth component.

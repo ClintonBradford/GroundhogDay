@@ -72,6 +72,11 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
 - **Nodes [W]:**
   - Trees give wood, rocks give stone, ponds give water and bushes give food.
   - Gem veins yield one special material per player. Every gem vein inside one player's radius yields that player's type.
+- **[D] Where resources grow** (`packages/sim/src/create.ts`):
+  - **Regions:** a new map is divided into regions about 13 tiles across. One in four is open ground. In each of the others one kind of resource is common, and a quarter of all the resources outside home land are scattered between them.
+  - **Shared out evenly:** every burrow has about as many open regions around it as the others, and a mix of rich ones. Two of each kind always grow on a player's first land, close together.
+  - **Room to build:** nothing grows within 3 tiles of an altar or 2 tiles of a burrow.
+  - **Enough for the goals:** every new map grows at least 5% more of each raw good in a day than all its altars want together. Usually it grows more: about 3 tiles in 100 have a resource, plus the ones at home.
 - **[D] Territory is structural state.** Towers and their radii are the claim mechanism that the conflict-resolution design arbitrates.
 
 ## 5. Buildings [W, retheme D]

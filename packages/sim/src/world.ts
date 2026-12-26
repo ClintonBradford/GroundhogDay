@@ -8,7 +8,6 @@ import {
   type TileRole,
 } from '@groundhog/content';
 import { rotateGrid, type Dir } from './geom.ts';
-import { rng } from './rng.ts';
 
 /** Content indexed for fast lookup by the simulation. Not part of world state. */
 export interface Compiled {
@@ -391,119 +390,7 @@ export function claim(w: World, player: number, cx: number, cy: number, radius: 
     }
 }
 
-/** Is (x, y) within `d` tiles (in both axes, around the torus) of any player's starting burrow centre? */
-function nearBurrow(w: World, centres: Array<{ x: number; y: number }>, x: number, y: number, d: number) {
-  return centres.some((c) => Math.abs(torusDelta(w.width, c.x, x)) <= d && Math.abs(torusDelta(w.height, c.y, y)) <= d);
-}
-
 export function placeNode(w: World, nodeId: string, x: number, y: number): Entity {
   if (!w.content.nodes.has(nodeId)) throw new Error(`unknown node "${nodeId}"`);
   return addEntity(w, { def: nodeId, x, y, rot: 0, owner: NONE });
-}
-
-export interface CreateWorldOptions {
-  content: CheckedContent;
-  width: number;
-  height: number;
-  seed: number;
-  /** Burrow centres, one per player. */
-  players: Array<{ x: number; y: number }>;
-  /** Altars to place (centres), frozen until a player's maypoles reach them. */
-  altars?: Array<{ def: string; x: number; y: number }>;
-  /** Scatter resource nodes (default true). Tests turn this off and place nodes by hand. */
-  generateNodes?: boolean;
-}
-
-export function createWorld(opts: CreateWorldOptions): World {
-  const content = compile(opts.content);
-  const size = opts.width * opts.height;
-  const w: World = {
-    content,
-    width: opts.width,
-    height: opts.height,
-    tick: 0,
-    nextEntityId: 0,
-    nextWalkerId: 0,
-    owner: new Int16Array(size).fill(NONE),
-    path: new Uint8Array(size),
-    occ: new Int32Array(size).fill(NONE),
-    entities: [],
-    players: [],
-    walkers: [],
-    events: [],
-    trails: new Map(),
-    layoutVersion: 0,
-    ledger: null,
-    sales: null,
-    altarSales: null,
-    finished: null,
-    saleBonus: null,
-    saleBoost: 0,
-    offerings: null,
-    completedAt: null,
-  };
-  if (opts.players.length > 31) throw new Error('at most 31 players');
-  const r = rng(opts.seed);
-  const burrow = [...content.buildings.values()].find((b) => b.kind === 'burrow');
-  if (!burrow) throw new Error('content has no burrow building');
-  const towerRadius = burrowRadius(w);
-
-  // Deal gems to players in a seeded order.
-  const gems = content.gems.slice();
-  for (let i = gems.length - 1; i > 0; i--) {
-    const j = r.int(i + 1);
-    [gems[i], gems[j]] = [gems[j]!, gems[i]!];
-  }
-
-  opts.players.forEach((p, id) => {
-    w.players.push({
-      id,
-      money: content.src.rules.startingMoney,
-      owned: {},
-      gem: gems.length ? gems[id % gems.length]! : NONE,
-      paidToday: 0,
-      lastDayIncome: 0,
-    });
-    const bx = p.x - Math.floor(burrow.w / 2);
-    const by = p.y - Math.floor(burrow.h / 2);
-    if (!areaFree(w, bx, by, burrow.w, burrow.h)) throw new Error(`player ${id} burrow does not fit at ${p.x},${p.y}`);
-    addEntity(w, { def: burrow.id, x: bx, y: by, rot: 0, owner: id });
-    claim(w, id, p.x, p.y, towerRadius);
-  });
-
-  for (const a of opts.altars ?? []) {
-    const def = content.buildings.get(a.def);
-    if (def?.kind !== 'altar') throw new Error(`"${a.def}" is not an altar`);
-    const ax = a.x - Math.floor(def.w / 2);
-    const ay = a.y - Math.floor(def.h / 2);
-    if (!areaFree(w, ax, ay, def.w, def.h)) throw new Error(`altar does not fit at ${a.x},${a.y}`);
-    addEntity(w, { def: def.id, x: ax, y: ay, rot: 0, owner: NONE });
-  }
-  // Keep nodes off the ring of tiles around altars too, where the delivery road goes.
-  const clearings = [...opts.players, ...(opts.altars ?? [])];
-
-  // Nodes keep clear of the tiles right around each burrow, where the first roads go.
-  if (opts.generateNodes ?? true) {
-    const nodeIds = [...content.nodes.keys()];
-    // A guaranteed handful of every node type in each territory, then light scatter elsewhere.
-    opts.players.forEach((p) => {
-      for (const id of nodeIds)
-        for (let k = 0; k < 2; k++)
-          for (let tries = 0; tries < 50; tries++) {
-            const x = p.x + r.int(towerRadius * 2 + 1) - towerRadius;
-            const y = p.y + r.int(towerRadius * 2 + 1) - towerRadius;
-            if (areaFree(w, x, y, 1, 1) && w.owner[tileIndex(w, x, y)] !== NONE && !nearBurrow(w, clearings, x, y, 2)) {
-              placeNode(w, id, x, y);
-              break;
-            }
-          }
-    });
-    for (let i = 0; i < size; i++) {
-      if (r.int(100) >= 3) continue;
-      const x = i % w.width;
-      const y = Math.floor(i / w.width);
-      if (areaFree(w, x, y, 1, 1) && !nearBurrow(w, clearings, x, y, 2)) placeNode(w, nodeIds[r.int(nodeIds.length)]!, x, y);
-    }
-  }
-  return w;
 }

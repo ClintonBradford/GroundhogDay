@@ -117,19 +117,19 @@ These figures are modelled: loop times measured in the engine, then each chain s
 
 A practice world has one altar and every other world two. A world is complete once all its altars are finished in the same day.
 
-| Players | Altars | They want | Most used, of an average day's harvest |
+| Players | Altars | They want | Most used, of a day's harvest |
 |---|---|---|---|
-| 1 | Frost | 4 Mortar, 3 Twig Brick, 2 Hotpot | 55% of the dew |
+| 1 | Frost | 4 Mortar, 3 Twig Brick, 2 Hotpot | 50% of the dew |
 | 2, 3 | Frost, Twins | the same, and 3 Trinket, 2 Lantern | 48% of the dew |
-| 4, 5 | Jewel, Thaw | 3 Twinkle, 2 Marbles, 1 Mosaic, and 1 Early Spring | 77% of the twigs |
-| 6, 7 | Jewel, Aurora | the same three, and 1 Northern Lights | 58% of the dew |
-| 8 | Jewel, Eight | the same three, and 1 May Day | 84% of the twigs |
+| 4, 5 | Jewel, Thaw | 3 Twinkle, 2 Marbles, 1 Mosaic, and 1 Early Spring | 76% of the dew and twigs |
+| 6, 7 | Jewel, Aurora | the same three, and 1 Northern Lights | 58% of the gems |
+| 8 | Jewel, Eight | the same three, and 1 May Day | 83% of the dew |
 
-- **The Frost Altar steps aside from four players up.** With Early Spring it would take 108% of an average day's dew and clover. The Jewel Altar wants mostly gems, which the big goods use least.
+- **The Frost Altar steps aside from four players up.** With Early Spring it would take more dew and clover than the usual map grows. The Jewel Altar wants mostly gems, which the big goods use least.
 - **The Jewel Altar gives every resource 2 more goods** for the rest of the day, so finishing it first makes the big one easier.
-- **Maps are picked to be able to do it.** They differ: a poor four-seat map grows only 48 twigs a day, and Early Spring takes 55. New worlds try seeds until the map grows at least 15% more of each raw good than its altars want (`fertileSeed`). Four seats need about five tries, eight need three or four, and the others nearly always one. A practice world with a seed in its link keeps that seed.
+- **Every map can do it.** It grows at least 5% more of each raw good than its altars want ([RULES §4](RULES.md#4-map-and-territory)).
 - **Four, six and eight are the sizes to aim for.** With five or seven players the altars can do without one player's gem.
-- **`[OPEN]` Whether the big wants are fun.** The harvest is enough and the timings above are modelled, but nobody has built a chain of 10 or 11 steps yet. If they prove too hard, give a new set of content altars that want goods from depth 6 to 8.
+- **The big wants are meant to be extremely hard.** The harvest is enough and the timings above are modelled, but nobody has built a chain of 10 or 11 steps in one day yet.
 
 ### Finding a recipe
 
