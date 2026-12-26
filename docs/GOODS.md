@@ -2,7 +2,7 @@
 
 The goods of every world started since the tree was added: 4 common materials, 8 gems and 130 crafted goods, in chains of up to 11 steps. The names, recipes and text are original. The size, values and difficulty follow the archived original (see the [recipedia analysis](research/recipedia-analysis.md)).
 
-- **Where it is:** `packages/content/src/tree.ts` exports `treeContent`: the tree, altars that want goods from it, and the buildings, roads and rules of the railway set. Worlds started earlier keep the content they began with.
+- **Where it is:** `packages/content/src/tree.ts` exports `treeContent`: the tree, altars that want goods from it, and the buildings, roads and rules of the festival set. Worlds started earlier keep the content they began with.
 - **Changing it:** worlds run on it, so it is frozen like every released set. Tune it by adding another set (`apps/web/convex/game.ts`).
 - **Checks:** `packages/content/test/tree.test.ts` holds the main promises below, so a new set that breaks one fails the tests. `packages/sim/test/tree.test.ts` crafts each of the 130 recipes in the real simulation.
 

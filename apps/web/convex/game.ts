@@ -1,4 +1,4 @@
-import { ANY_GEM, chainsOf, checkContent, railwayContent, starterContent, treeContent, type CheckedContent } from '@groundhog/content';
+import { ANY_GEM, chainsOf, checkContent, festivalContent, railwayContent, starterContent, treeContent, type CheckedContent } from '@groundhog/content';
 import { createWorld, SIM_RULES, type CreateWorldOptions } from '@groundhog/sim';
 
 /**
@@ -9,6 +9,7 @@ import { createWorld, SIM_RULES, type CreateWorldOptions } from '@groundhog/sim'
 export const CONTENT: Record<string, CheckedContent> = {
   starter: checkContent(starterContent),
   railway: checkContent(railwayContent),
+  festival: checkContent(festivalContent),
   tree: checkContent(treeContent),
 };
 /** The content new worlds start on. */

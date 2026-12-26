@@ -81,7 +81,7 @@ const nodeTip = await page.locator('.tooltip').innerText().catch(() => '(no tool
 await page.screenshot({ path: `${out}/4a-node-tip.png` });
 await page.mouse.move(700, 600);
 const nodeTipOk = /left today/.test(nodeTip) && /each/.test(nodeTip);
-const breakdownOk = /Twig|Pebble|Dew|Clover/.test(breakdown) && /Per day/.test(breakdown) && toolPrices.length === 13 && drawerShut;
+const breakdownOk = /Twig|Pebble|Dew|Clover/.test(breakdown) && /Per day/.test(breakdown) && toolPrices.length === 14 && drawerShut;
 
 // Two maypoles north towards the frozen altar (centred on 24,6): the second melts it.
 await page.getByText('1×').click();

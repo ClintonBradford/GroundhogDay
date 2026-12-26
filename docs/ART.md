@@ -11,7 +11,7 @@ The look is set out in [RULES §10](RULES.md#10-art-direction-d): a colouring bo
 | **Groundhogs** | 12 looks, from the front and from behind: standing, hopping, carrying, lost, glad, asleep | The hauler, with two goods on a tray |
 | **Trains** | Tub (ordinary), engine (fast, with steam) and springer (hops over oncoming trains), in 8 headings, each with its driver and a depot to come out of | |
 | **Paths** | Dirt track, flagstone run and rails, in every shape a route can take | Level crossings of rails with either road |
-| **Buildings** | Burrow, groundhog hole, small and large workshop, crane, maypole, two altars | Twin hole, hauler's hole, thrifty workshop, fling pair, message post, shrine, four totems |
+| **Buildings** | Burrow, groundhog hole, small and large workshop, crane, maypole, big maypole, two altars | Twin hole, hauler's hole, thrifty workshop, fling pair, message post, shrine, four totems |
 | **Goods** | All 142 of the [goods tree](GOODS.md) | |
 | **Resources** | Shrub, rock, puddle, clover patch and gem vein, from full to picked bare, and frozen | Veins of the other four gems |
 | **Player colours** | 8 | |

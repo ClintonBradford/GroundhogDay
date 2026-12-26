@@ -1,17 +1,17 @@
-import { checkContent, railwayContent, starterContent } from '@groundhog/content';
+import { checkContent, festivalContent, starterContent } from '@groundhog/content';
 import { compile } from '@groundhog/sim';
 import { describe, expect, it } from 'vitest';
 import { drawersOf, openWith, placeIn, pressed, type Tool } from '../src/game/tools.ts';
 
-const drawers = drawersOf(compile(checkContent(railwayContent)));
+const drawers = drawersOf(compile(checkContent(festivalContent)));
 const drawer = (key: string) => drawers.find((d) => d.key === key)!;
 const build = (building: string): Tool => ({ kind: 'build', building });
 
 describe('the drawers of the bottom bar', () => {
   it('hold every path and everything that can be built, once each', () => {
     const tools = drawers.flatMap((d) => d.items.map((i) => i.tool));
-    const buildings = railwayContent.buildings.filter((b) => !['burrow', 'altar'].includes(b.kind)).map((b) => build(b.id));
-    const paths = railwayContent.paths.map((p): Tool => ({ kind: 'path', path: p.id }));
+    const buildings = festivalContent.buildings.filter((b) => !['burrow', 'altar'].includes(b.kind)).map((b) => build(b.id));
+    const paths = festivalContent.paths.map((p): Tool => ({ kind: 'path', path: p.id }));
     const byName = (a: Tool, b: Tool) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
     expect(tools.sort(byName)).toEqual([{ kind: 'inspect' } as const, { kind: 'demolish' } as const, ...paths, ...buildings].sort(byName));
   });
@@ -25,7 +25,7 @@ describe('the drawers of the bottom bar', () => {
       ['5', 'Depots', 3],
       ['6', 'Workshops', 2],
       ['7', 'Cranes', 3],
-      ['8', 'Maypole', 1],
+      ['8', 'Maypoles', 2],
       ['9', 'Demolish', 1],
     ]);
   });
@@ -41,7 +41,8 @@ describe('the drawers of the bottom bar', () => {
     expect(openWith(depots, used)).toEqual(build('depot_fast'));
     expect(pressed(depots, build('home'), used)).toEqual(build('depot_fast'));
     expect(pressed(depots, build('depot_fast'), used)).toEqual(build('depot'));
-    expect(pressed(drawer('8'), build('maypole'), [])).toEqual(build('maypole'));
+    expect(pressed(drawer('8'), build('maypole'), [])).toEqual(build('maypole_big'));
+    expect(pressed(drawer('9'), { kind: 'demolish' }, [])).toEqual({ kind: 'demolish' });
     expect(placeIn(depots, build('home'))).toBe(-1);
   });
 });

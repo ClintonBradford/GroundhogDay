@@ -1,4 +1,4 @@
-import { railwayContent } from './railway.ts';
+import { festivalContent } from './festival.ts';
 import { ANY_GEM, type ContentInput } from './schema.ts';
 
 type BuildingInput = ContentInput['buildings'][number];
@@ -211,11 +211,11 @@ const altars: BuildingInput[] = [
 ];
 
 /**
- * The full goods tree, with the buildings and roads of the railway set and altars to suit.
+ * The full goods tree, with the buildings and roads of the festival set and altars to suit.
  * docs/GOODS.md explains the design and the numbers behind it.
  */
 export const treeContent: ContentInput = {
-  ...railwayContent,
+  ...festivalContent,
   ...goodsTree,
-  buildings: [...railwayContent.buildings.filter((b) => b.kind !== 'altar'), ...altars],
+  buildings: [...festivalContent.buildings.filter((b) => b.kind !== 'altar'), ...altars],
 };
