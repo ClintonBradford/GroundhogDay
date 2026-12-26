@@ -55,7 +55,7 @@ export const BuildingDef = z.object({
   cost: Cost.optional(),
   /** Walkers spawned at dawn (homes). */
   walkers: z.number().int().min(0).default(0),
-  /** On a home whose walkers are trains, which keep to rails. Left out, they are groundhogs, which keep to roads. */
+  /** On a home whose walkers are trains, which keep to rails and can't harvest resources. Left out, they are groundhogs, which keep to roads. */
   train: z
     .object({
       /** Tiles it crosses in a hop. */

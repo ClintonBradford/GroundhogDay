@@ -200,7 +200,7 @@ function moveWalkers(w: World) {
       k.dir = d;
       k.cd = hops + speedup - 1;
       // Walkers only drop off or pick up on arriving at a tile, never while standing still.
-      interact(w, k, to, next);
+      interact(w, k, to, next, train !== undefined);
       if (train) arrive(w, k);
       break;
     }
@@ -233,8 +233,8 @@ function arrive(w: World, k: Walker) {
 }
 
 /** On arriving at a tile: drop the carried good if anything beside will take it, then, with empty paws, pick one up. */
-function interact(w: World, k: Walker, at: number, next: Int32Array) {
-  if (k.carry === NONE || dropOff(w, k, at, next)) pickUp(w, k, at, next);
+function interact(w: World, k: Walker, at: number, next: Int32Array, train: boolean) {
+  if (k.carry === NONE || dropOff(w, k, at, next)) pickUp(w, k, at, next, train);
 }
 
 /** Give the carried good to the first thing beside that takes it: ahead, right, then left. Returns whether any did. */
@@ -310,14 +310,14 @@ function dropOff(w: World, k: Walker, at: number, next: Int32Array): boolean {
   return false;
 }
 
-/** Take a good from the first thing beside that has one: ahead, right, then left. */
-function pickUp(w: World, k: Walker, at: number, next: Int32Array) {
+/** Take a good from the first thing beside that has one: ahead, right, then left. Trains don't harvest, so they pass by resources. */
+function pickUp(w: World, k: Walker, at: number, next: Int32Array, train: boolean) {
   for (const d of LOOK[k.dir]) {
     const tile = next[at * 4 + d]!;
     const id = w.occ[tile]!;
     if (id === NONE) continue;
     const e = w.entities[id]!;
-    if (e.kind === 'node' && e.stock > 0) {
+    if (e.kind === 'node' && e.stock > 0 && !train) {
       const good = nodeGood(w, e);
       if (good === NONE) continue;
       e.stock--;

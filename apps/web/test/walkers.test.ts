@@ -57,9 +57,12 @@ describe('groundhogs and trains', () => {
   });
 
   it('shows a train with what it carries at each tile, though it crosses several in a hop', () => {
-    const w = world(['.s...', '.rrrr']);
+    const w = world(['.....', '.rrrr']);
+    w.tick = 1; // Dawn would empty the workshop.
     expect(applyCommand(w, { type: 'build', player: 0, building: 'depot_fast', x: 4, y: 5, rot: 1 }).ok).toBe(true);
-    // It gets a twig at the first of its four tiles, a quarter into the hop.
+    expect(applyCommand(w, { type: 'build', player: 0, building: 'workshop_small', x: 4, y: 3, rot: 0 }).ok).toBe(true);
+    w.entities[w.nextEntityId - 1]!.output = w.content.goodIndex.get('mulch')!;
+    // It gets mulch at the first of its four tiles, a quarter into the hop.
     const laden = [...film(w, 1)].map((parts) => of('good', parts).length);
     expect(laden).toEqual(Array.from({ length: FRAMES }, (_, i) => (i + 1 < FRAMES / 4 ? 0 : 1)));
   });

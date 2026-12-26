@@ -420,7 +420,8 @@ function Inspector({ game, history, id, onClose }: { game: GameSource; history: 
       {e.kind === 'home' && def!.train && (
         <p>
           A train comes out of here each morning. It keeps to rails, crosses {def!.train.speed} tiles a hop, and{' '}
-          {def!.train.jumps ? 'jumps over trains that come towards it.' : 'waits while another train is in its way.'}
+          {def!.train.jumps ? 'jumps over trains that come towards it.' : 'waits while another train is in its way.'} It takes
+          goods from cranes and workshops, but can't harvest resources.
         </p>
       )}
       {e.kind === 'crane' && <CraneNote w={w} e={e} />}

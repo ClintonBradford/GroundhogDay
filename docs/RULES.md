@@ -55,6 +55,7 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
 - **Trains [W, D]:** they come out of depots each morning and follow the same route rule, but keep to rails. Groundhogs keep to roads.
   - **Speed:** a groundhog on flagstones crosses 1 tile a hop. A train and a jump train cross 2, and a fast train 4.
   - **After every tile** a train drops off and picks up as a groundhog does, so it may do so several times in a hop.
+  - **[D] No harvesting:** a train passes by resources, and takes the next good beside it if there is one. Groundhogs harvest. Trains can carry raw goods that a crane gives them, and take what workshops make.
   - **Passing:** trains and fast trains wait while another train is in their way. Jump trains hop over oncoming trains, and oncoming trains can pass them, so a single track works both ways. Nobody overtakes.
   - **Order within a hop [D]:** everyone moves one tile in the order they were built, then trains move on in turns, the faster ones more often.
   - `[OPEN]` Level crossings: roads and rails can't cross yet. Cranes pass goods between them.

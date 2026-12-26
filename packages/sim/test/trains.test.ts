@@ -122,23 +122,47 @@ describe('trains (RULES §3)', () => {
     const w = world();
     lay(w, 'rail', row(5, 1, 20));
     build(w, 'depot_fast', 0, 5, 1);
-    const twig = placeNode(w, 'shrub', 1, 4);
-    const shop = build(w, 'workshop_small', 2, 6, 0);
-    applyCommand(w, { type: 'setRecipe', player: 0, id: shop.id, recipe: 'mulch' });
-    const clover = placeNode(w, 'clover_patch', 2, 4);
+    build(w, 'workshop_small', 0, 3, 0).output = good(w, 'mortar');
+    build(w, 'workshop_small', 2, 3, 0).output = good(w, 'clover_tea');
+    const shop = build(w, 'workshop_small', 3, 6, 0);
+    applyCommand(w, { type: 'setRecipe', player: 0, id: shop.id, recipe: 'burrow_brick' });
     step(w);
-    // A twig from the first tile, left in the workshop at the second, where a clover is waiting, left at the third.
-    expect([twig.stock, clover.stock]).toEqual([2, 2]);
-    expect(w.trails!.get(w.walkers[0]!.id)!.map((s) => s.carry)).toEqual([NONE, good(w, 'twig'), good(w, 'clover'), NONE, NONE]);
-    expect(shop.output).toBe(good(w, 'mulch'));
+    // Mortar from the first tile, left in the workshop at the third, where there is tea to take on.
+    expect(w.trails!.get(w.walkers[0]!.id)!.map((s) => s.carry)).toEqual([NONE, good(w, 'mortar'), good(w, 'mortar'), good(w, 'clover_tea'), good(w, 'clover_tea')]);
+    expect(shop.slots).toEqual([good(w, 'mortar'), NONE, NONE]);
+  });
+
+  it.each(['depot', 'depot_jump', 'depot_fast'])('harvest nothing, but take raw goods from cranes (%s)', (door) => {
+    const w = world();
+    lay(w, 'rail', row(5, 1, 20));
+    build(w, door, 0, 5, 1);
+    const nodes = [placeNode(w, 'shrub', 1, 4), placeNode(w, 'vein', 2, 4)];
+    for (let i = 0; i < 2; i++) step(w);
+    const [train] = w.walkers;
+    expect(train!.x).toBeGreaterThanOrEqual(4);
+    expect([train!.carry, ...nodes.map((n) => n.stock)]).toEqual([NONE, 3, 2]);
+    // There is a rock on its right, which comes first, and a crane with a gem on its left.
+    const rock = placeNode(w, 'rock', 12, 6);
+    const crane = build(w, 'crane', 12, 4, 2);
+    crane.output = good(w, 'quartz');
+    for (let i = 0; i < 5; i++) step(w);
+    expect([train!.carry, crane.output, rock.stock]).toEqual([good(w, 'quartz'), NONE, 3]);
   });
 
   it('are out in the reconciled day too, and repeat it exactly', () => {
     const w = world(0);
+    // A groundhog brings clover, then twigs, to a workshop between its road and the rails round the burrow.
+    lay(w, 'flagstone', ring(22, 28, 25, 32));
+    build(w, 'home', 24, 30, 1);
+    placeNode(w, 'clover_patch', 21, 30);
+    placeNode(w, 'shrub', 24, 29);
+    const shop = build(w, 'workshop_small', 26, 29, 0);
+    applyCommand(w, { type: 'setRecipe', player: 0, id: shop.id, recipe: 'mulch' });
     lay(w, 'rail', ring(28, 28, 32, 32));
-    build(w, 'depot_fast', 27, 30, 1);
-    placeNode(w, 'shrub', 33, 30);
-    expect(projectDay(w).sales[0]).toEqual({ [good(w, 'twig')]: 3 });
+    build(w, 'depot_fast', 33, 30, 3);
+    // The train passes by this one.
+    placeNode(w, 'rock', 30, 27);
+    expect(projectDay(w).sales[0]).toEqual({ [good(w, 'mulch')]: 3 });
     const copy = fromSnapshot(content, toSnapshot(w));
     for (let i = 0; i < 1000; i++) step(w);
     fastForward(copy, 1000);

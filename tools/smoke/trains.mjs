@@ -97,6 +97,6 @@ await page.screenshot({ path: `${out}/t4-inspector.png` });
 await click(21, 24);
 const depot = await page.locator('.inspector').innerText().catch(() => '(no inspector)');
 console.log(JSON.stringify({ built, seen, crane, depot, errors }, null, 2));
-const ok = built.length === 3 && seen.trails === 4 && seen.craneHeld > 0 && seen.trainLaden > 0 && seen.sold > 0 && /west side/.test(crane) && /4 tiles a hop/.test(depot);
+const ok = built.length === 3 && seen.trails === 4 && seen.craneHeld > 0 && seen.trainLaden > 0 && seen.sold > 0 && /west side/.test(crane) && /4 tiles a hop.*can't harvest/s.test(depot);
 if (!ok || errors.length) process.exitCode = 1;
 await browser.close();

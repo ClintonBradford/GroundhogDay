@@ -31,7 +31,7 @@ function hintOf(def: BuildingDef): string {
     case 'home': {
       if (!def.train) return `${plural(def.walkers, 'groundhog')} ${def.walkers === 1 ? 'comes' : 'come'} out each morning (R to rotate)`;
       const { speed, jumps } = def.train;
-      return `Its train crosses ${plural(speed, 'tile')} a hop, and ${jumps ? 'jumps over oncoming trains' : 'waits for trains in its way'} (R to rotate)`;
+      return `Its train crosses ${plural(speed, 'tile')} a hop, and ${jumps ? 'jumps over oncoming trains' : 'waits for trains in its way'}. It can't harvest resources (R to rotate)`;
     }
     case 'workshop':
       return `${plural(def.roles.filter((r) => r === 'in').length, 'input')} (R to rotate)`;
