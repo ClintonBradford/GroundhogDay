@@ -2,7 +2,7 @@
 import type { BuildingDef } from '@groundhog/content';
 import { altarMelted, back, craneSides, DX, DY, footprint, NONE, tileIndex, torusDelta, trainOf, wrapX, wrapY, type Dir, type Entity, type Train, type Walker, type World } from '@groundhog/sim';
 import type { Sprite } from './art/bake.ts';
-import { boardSprite, burrowSprite, dishRest, glowSprite, holeSprite, kitchenSprite, maypoleSprite, paintboxSprite, planterSprite, snoozeSprite, statueSprite, type AltarState } from './art/buildings.ts';
+import { bigMaypoleSprite, boardSprite, burrowSprite, dishRest, glowSprite, holeSprite, kitchenSprite, maypoleSprite, paintboxSprite, planterSprite, snoozeSprite, statueSprite, type AltarState } from './art/buildings.ts';
 import { cartSprite, chimney, puffSprite, rigOf, seat } from './art/carts.ts';
 import { craneSprite, palm, swingOf } from './art/cranes.ts';
 import { goodSprite } from './art/goods.ts';
@@ -105,8 +105,9 @@ function place(s: Scene, w: World, e: Entity, night: boolean) {
       return;
     }
     case 'tower':
-      s.standing.push({ art: maypoleSprite(e.owner), x, y });
-      shadow(6, 3, 25, 10);
+      s.standing.push({ art: towerSprite(e.def, e.owner), x, y });
+      if (e.def === BIG_MAYPOLE) shadow(8, 4, 34, 15);
+      else shadow(6, 3, 25, 10);
       return;
     case 'crane':
       s.cranes.push(e);
@@ -137,6 +138,9 @@ function place(s: Scene, w: World, e: Entity, night: boolean) {
 const homeSprite = (def: Pick<BuildingDef, 'train' | 'walkers'>, owner: number, rot: Dir, id: number, night: boolean) =>
   def.train ? stationSprite(rigOf(def.train), owner, rot, id, night) : holeSprite(owner, rot, id, night, def.walkers > 1 ? 'twins' : 'single');
 
+const BIG_MAYPOLE = 'maypole_big';
+const towerSprite = (def: string, owner: number) => (def === BIG_MAYPOLE ? bigMaypoleSprite(owner) : maypoleSprite(owner));
+
 /** Middle of a footprint. */
 const middle = (e: { x: number; y: number; w: number; h: number }) => centre(e.x + e.w / 2 - 0.5, e.y + e.h / 2 - 0.5);
 /** The middle of tile `i` of a footprint, for depth. */
@@ -166,7 +170,7 @@ export function previewBuilding(w: World, building: string, x: number, y: number
   const e = { x, y, w: width, h: height, roles: cells };
   const at = middle(e);
   if (def.kind === 'home') return [{ art: homeSprite(def, owner, rot, 0, false), ...at }];
-  if (def.kind === 'tower') return [{ art: maypoleSprite(owner), ...at }];
+  if (def.kind === 'tower') return [{ art: towerSprite(def.id, owner), ...at }];
   if (def.kind === 'crane') {
     const { from, to } = armOf(w, { def: building, rot });
     return [{ art: craneSprite(owner, from, to, from), ...at }];

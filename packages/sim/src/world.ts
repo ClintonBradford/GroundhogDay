@@ -362,7 +362,7 @@ export function areaFree(w: World, x: number, y: number, ww: number, hh: number)
   return true;
 }
 
-/** Radius a burrow melts at the start: the same as a maypole's. */
+/** Radius a burrow melts at the start: the same as an ordinary maypole's, which content lists before bigger ones. */
 export function burrowRadius(w: World) {
   return [...w.content.buildings.values()].find((b) => b.kind === 'tower')?.radius ?? 7;
 }

@@ -272,6 +272,54 @@ export function maypoleSprite(player: number): Sprite {
   return { name: `maypole ${player}`, box: [-42, -126, 42, 24], draw: (b) => maypole(b, ownerColour(player)) };
 }
 
+/** The grand one: a gilded brush on a flowery stage, with twice the ribbons and a crown of flowers. */
+export function bigMaypoleSprite(player: number): Sprite {
+  return { name: `big maypole ${player}`, box: [-54, -186, 54, 34], draw: (b) => bigMaypole(b, ownerColour(player)) };
+}
+
+function bigMaypole(b: Brush, colour: number) {
+  const GOLD = 0xffc62e;
+  // A round stage in two steps, the lower one in the player's colour.
+  b.shape(drum(0, 0, -0.1, 0.12, 0.66), shade(colour, 0.12), { ink: 1.9 });
+  b.shape(disc(0, 0, 0.12, 0.66), CREAM, { ink: 1.7 });
+  b.shape(drum(0, 0, 0.12, 0.34, 0.42), 0xb77a4a, { ink: 1.7 });
+  b.shape(disc(0, 0, 0.34, 0.42), 0xe0a86c, { ink: 1.6 });
+  const top = -112;
+  const ribbon = (i: number) => {
+    const a = (i + 0.5) * (Math.PI / 5);
+    const [x, y] = [Math.cos(a) * 42, Math.sin(a) * 18];
+    const sway = i % 2 ? 3.4 : -3.4;
+    const mid: Pt[] = [[x * 0.3, top + 6 + y * 0.3], [x * 0.62, top + 20 + y * 0.3], [x * 0.74 + sway, -62 + y * 0.5], [x * 0.96, -26 + y * 0.8], [x - sway, y - 2]];
+    const edge = (s: number) => curve(...mid.map(([u, v], j): Pt => [u + s * (1.6 + j * 0.4), v + (s > 0 ? 0.6 : 0)])).pts;
+    b.shape({ pts: [...edge(-1), ...[...edge(1)].reverse()], closed: true }, RIBBONS[i % 6]!, { ink: 1.3 });
+  };
+  // Ribbons 5 to 9 hang behind the handle.
+  for (const i of [5, 6, 7, 8, 9]) ribbon(i);
+  // The handle, with a white stripe winding up it.
+  b.shape(both([0, top], [5, top], [4.8, -70], [6.2, -34], [5.4, -10], [0, -8]), colour, {
+    ink: 1.9,
+    inside: () => {
+      for (let y = -4; y > top; y -= 17) b.shape(poly([[-9, y], [9, y - 9], [9, y - 16], [-9, y - 7]]), 0xffffff, { ink: 0, flat: true });
+    },
+  });
+  // Gold ferrule with a jewel, and the brush, dipped in paint.
+  b.shape(rect(-9.6, top - 24, 19.2, 24, 2), GOLD, { ink: 1.8 });
+  for (const y of [-19, -5]) b.line(line([-9, top + y], [9, top + y]), { w: 1.4, taper: 0 });
+  const bristles = top - 23.6;
+  b.shape(blob([-9.6, bristles], [-18, bristles - 13], [-15.6, bristles - 28], [-3.6, bristles - 34], [6, bristles - 46], [8.8, bristles - 33], [17, bristles - 26], [18, bristles - 13], [9.6, bristles]), 0xf0cf98, {
+    ink: 2,
+    inside: () => b.shape(blob([-23, bristles - 19], [-19, bristles - 41], [7, bristles - 54], [25, bristles - 36], [23, bristles - 17], [13, bristles - 25], [5.4, bristles - 16], [-2, bristles - 24], [-10, bristles - 15]), colour, { ink: 1.6 }),
+  });
+  b.shape(move(ellipse(0, 0, 2.8, 6.2), -7, bristles - 28, 0.5), 0xffffff, { ink: 0, flat: true });
+  b.shape(poly([[0, top - 18], [5, top - 12], [0, top - 6], [-5, top - 12]], 0.8), PAPER, { ink: 1.3 });
+  for (const i of [0, 1, 2, 3, 4]) ribbon(i);
+  // The crown of leaves and flowers that the ribbons hang from.
+  b.shape(fluff(0, top + 6, 21, 9, 11, 0.16), BUSH, { ink: 1.8 });
+  [[-14.6, 4.4], [-5.2, 8.4], [5.2, 8.4], [14.6, 4.4]].forEach(([x, y], i) => flower(b, x!, top + y!, [...BLOOMS, 0xa97be6][i]!, 3.5));
+  // Posies round the front of the stage.
+  [0.35, 0.95, 1.57, 2.19, 2.79].forEach((a, i) => flower(b, Math.cos(a) * 28.4, 2 + Math.sin(a) * 14.2, BLOOMS[i % 3]!, 3));
+}
+
 function maypole(b: Brush, colour: number) {
   b.shape(disc(0, 0, 0, 0.4), 0xb77a4a, { ink: 1.7 });
   const ribbon = (i: number) => {
