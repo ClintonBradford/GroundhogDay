@@ -38,7 +38,7 @@ function hintOf(def: BuildingDef): string {
     case 'crane':
       return `Passes goods between groundhogs and trains, ${def.takes === 2 ? 'straight across' : 'round a corner'}, but not into or out of buildings (R to rotate)`;
     case 'tower':
-      return 'Melts the snow around it to claim new ground';
+      return `Melts the snow for ${plural(def.radius, 'tile')} around it to claim new ground`;
     case 'burrow':
     case 'altar':
       return '';
@@ -61,7 +61,7 @@ export function drawersOf(content: Compiled): Drawer[] {
     { key: '5', label: 'Depots', hint: 'Where trains come from', items: buildings((d) => d.train !== undefined), turns: true },
     { key: '6', label: 'Workshops', hint: 'Turn goods into better ones', items: buildings((d) => d.kind === 'workshop'), turns: true },
     { key: '7', label: 'Cranes', hint: 'Pass goods from one road or track to another', items: buildings((d) => d.kind === 'crane'), turns: true },
-    { key: '8', label: 'Maypole', hint: 'Claims new ground', items: buildings((d) => d.kind === 'tower'), turns: false },
+    { key: '8', label: 'Maypoles', hint: 'Claims new ground', items: buildings((d) => d.kind === 'tower'), turns: false },
     {
       key: '9',
       label: 'Demolish',

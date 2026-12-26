@@ -1,4 +1,4 @@
-import { burrowSprite, glowSprite, holeSprite, maypoleSprite } from '#/game/art/buildings.ts';
+import { bigMaypoleSprite, burrowSprite, glowSprite, holeSprite, maypoleSprite } from '#/game/art/buildings.ts';
 import { craneSprite, palm, swingOf } from '#/game/art/cranes.ts';
 import { goodSprite } from '#/game/art/goods.ts';
 import preview from '../.storybook/preview.tsx';
@@ -28,6 +28,7 @@ export const InTheGame = meta.story(
     [workshop(plans.small, player, null, [], night), 'nothing to make yet'],
     [workshop(plans.large, player, 'winter_feast', ['clover', null, 'twig', null, 'dew', 'winter_feast'], night), 'large workshop'],
     [maypoleSprite(player), 'maypole'],
+    [bigMaypoleSprite(player), 'big maypole'],
     [glowSprite(), 'lamplight at night'],
   ]),
 );

@@ -89,7 +89,8 @@ Costs rise linearly with each one built: the first costs C, then each next one c
 
 | Concept | Size | Notes |
 |---|---|---|
-| Maypole | 1×1 | **[D]** The original's fire tower. Built on your own ground, it melts the snow for 7 tiles around and claims any unclaimed tiles there. Escalating cost. |
+| Maypole | 1×1 | **[D]** The original's fire tower. Built on your own ground, it melts the snow for 7 tiles around and claims any unclaimed tiles there. Costs 4,000, then 4,000 more each time. |
+| Big maypole | 1×1 | **[D]** Reaches twice as far, 14 tiles, for five times the price: 20,000, then 20,000 more each time. The two kinds go up in price separately. Only in worlds started since it was added. |
 | Home | 1×1 | One groundhog comes out each morning. Later variants: a home with two groundhogs, and a "hauler" who carries two goods. |
 | Path, slow | 1×1 | Cheap, 2 hops per tile. |
 | Path, fast | 1×1 | Costs more, 1 hop per tile. |
