@@ -20,7 +20,7 @@
     "smoke:mp": "node tools/smoke/multiplayer.mjs"
   },
   "devDependencies": {
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",
     "playwright-core": "^1.66.1",
