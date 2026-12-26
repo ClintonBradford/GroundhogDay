@@ -14,6 +14,7 @@
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "oxlint",
+    "layout": "node packages/layouts/src/cli.ts",
     "dev": "pnpm --filter @groundhog/web dev",
     "storybook": "pnpm --filter @groundhog/web storybook",
     "smoke": "node tools/smoke/play.mjs",
