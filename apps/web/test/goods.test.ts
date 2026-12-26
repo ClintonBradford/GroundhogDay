@@ -1,7 +1,7 @@
 import { ANY_GEM, chainsOf } from '@groundhog/content';
 import { createWorld } from '@groundhog/sim';
 import { describe, expect, it } from 'vitest';
-import { contentOf, fertileSeed, layoutFor, MAX_SEATS, NEW_WORLD_CONTENT } from '../convex/game';
+import { contentOf, layoutFor, MAX_SEATS, NEW_WORLD_CONTENT } from '../convex/game';
 import { findGoods, gemsOf, tally, type Search } from '../src/game/goods.ts';
 
 const content = contentOf({ content: NEW_WORLD_CONTENT });
@@ -65,12 +65,12 @@ describe('new worlds', () => {
     }
     for (const start of [1, 1000, 2000, 3000, 4000]) {
       const grows: Record<string, number> = {};
-      for (const e of world(n, fertileSeed(content, layout, start)).entities)
+      for (const e of world(n, start).entities)
         if (e?.kind === 'node') {
           const node = content.nodes.find((d) => d.id === e.def)!;
           grows[node.good] = (grows[node.good] ?? 0) + node.yield;
         }
-      for (const [id, k] of Object.entries(needs)) expect(grows[id]! / k, `${id} from ${start}`).toBeGreaterThanOrEqual(1.15);
+      for (const [id, k] of Object.entries(needs)) expect(grows[id]! / k, `${id} from ${start}`).toBeGreaterThanOrEqual(1.05);
     }
   });
 

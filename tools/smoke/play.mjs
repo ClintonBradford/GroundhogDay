@@ -20,13 +20,14 @@ await page.screenshot({ path: `${out}/1-loaded.png` });
 const at = (x, y) => ({ x: 700 + (x - y) * 32, y: 450 + (x + y - 48) * 16 });
 const click = async (x, y) => { const p = at(x, y); await page.mouse.click(p.x, p.y); };
 
-// Flagstone ring at distance 2 around the burrow (tiles 22..26).
+// Flagstone ring around the burrow, stretched east to pass the clover at (28,24) on the map of seed 7:
+// nothing grows within 2 tiles of a burrow.
 await page.keyboard.press('2');
 await page.keyboard.press('2'); // again: the next kind of path
 const ring = [];
-for (let x = 22; x <= 26; x++) ring.push([x, 22]);
-for (let y = 23; y <= 26; y++) ring.push([26, y]);
-for (let x = 25; x >= 22; x--) ring.push([x, 26]);
+for (let x = 22; x <= 27; x++) ring.push([x, 22]);
+for (let y = 23; y <= 26; y++) ring.push([27, y]);
+for (let x = 26; x >= 22; x--) ring.push([x, 26]);
 for (let y = 25; y >= 23; y--) ring.push([22, y]);
 let p = at(...ring[0]);
 await page.mouse.move(p.x, p.y);

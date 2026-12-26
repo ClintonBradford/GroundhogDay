@@ -1,5 +1,5 @@
-import { ANY_GEM, chainsOf, checkContent, festivalContent, railwayContent, starterContent, treeContent, type CheckedContent } from '@groundhog/content';
-import { createWorld, SIM_RULES, type CreateWorldOptions } from '@groundhog/sim';
+import { checkContent, festivalContent, railwayContent, starterContent, treeContent, type CheckedContent } from '@groundhog/content';
+import { SIM_RULES, type CreateWorldOptions } from '@groundhog/sim';
 
 /**
  * Every set of content that worlds run on, by id. A world keeps the one it started on, because its snapshots
@@ -130,39 +130,6 @@ export function layoutFor(seats: number): Layout {
             { def: seats === 3 ? 'twin_altar' : best, x: columns === 4 ? 78 : 0, y: 0 },
           ];
   return { width: 26 * columns, height: 52, players: all.slice(0, seats), altars };
-}
-
-/** How much more a new map must grow in a day than its altars want of each raw good. */
-const SPARE_HARVEST = 1.15;
-/** Maps to try before making do with the most fertile of them. Nearly always one of the first few will do. */
-const MAPS_TO_TRY = 100;
-
-/**
- * A seed, `seed` or one soon after, whose map grows enough in a day for everything its altars want: maps differ,
- * and on a poor one a world could never be completed.
- */
-export function fertileSeed(content: CheckedContent, layout: Layout, seed: number): number {
-  const chains = chainsOf(content);
-  const wanted: Record<string, number> = {};
-  for (const { def } of layout.altars)
-    for (const want of content.buildings.find((b) => b.id === def)!.wants)
-      for (const [id, n] of Object.entries(chains.get(want.good)!.raw)) {
-        const raw = content.goods.find((g) => g.id === id)?.kind === 'gem' ? ANY_GEM : id;
-        wanted[raw] = (wanted[raw] ?? 0) + n * want.count;
-      }
-  const nodes = new Map(content.nodes.map((n) => [n.id, n]));
-  let best = { seed, share: 0 };
-  for (let s = seed; s < seed + MAPS_TO_TRY; s++) {
-    const grows: Record<string, number> = {};
-    for (const e of createWorld({ content, ...layout, seed: s }).entities) {
-      const node = e && nodes.get(e.def);
-      if (node) grows[node.good] = (grows[node.good] ?? 0) + node.yield;
-    }
-    const share = Math.min(...Object.entries(wanted).map(([id, n]) => (grows[id] ?? 0) / n));
-    if (share >= SPARE_HARVEST) return s;
-    if (share > best.share) best = { seed: s, share };
-  }
-  return best.seed;
 }
 
 export function tickAt(world: { startedAt: number; hopMs: number }, now: number) {

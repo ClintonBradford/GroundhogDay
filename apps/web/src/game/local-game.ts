@@ -1,6 +1,6 @@
 import type { CheckedContent } from '@groundhog/content';
 import { createWorld, cycleLength, step, type Command, type Scheduled, type World } from '@groundhog/sim';
-import { contentOf, fertileSeed, NEW_WORLD_CONTENT } from '../../convex/game';
+import { contentOf, NEW_WORLD_CONTENT } from '../../convex/game';
 import type { GameSource } from './source.ts';
 
 /** Real time for one in-game day plus night (RULES §2: about 100 s). */
@@ -32,10 +32,9 @@ export class LocalGame implements GameSource {
   private lastFrameAt: number | null = null;
   private listeners = new Set<() => void>();
 
-  /** On the map of a given seed, or else on any that grows enough. */
-  constructor(seed?: number) {
+  constructor(seed: number = Date.now() % 100000) {
     this.content = contentOf({ content: NEW_WORLD_CONTENT });
-    this.world = createWorld({ content: this.content, ...LAYOUT, seed: seed ?? fertileSeed(this.content, LAYOUT, Date.now() % 100000) });
+    this.world = createWorld({ content: this.content, ...LAYOUT, seed });
     this.hopMs = CYCLE_MS / cycleLength(this.world);
   }
 
