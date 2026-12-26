@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ANY_GEM } from '@groundhog/content';
 import { altarFilled, altarMelted, builtAt, builtBy, craneSides, cycleLength, dayOf, NONE, phaseOf, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
@@ -33,14 +33,17 @@ interface Props {
   onSelect: (id: number | null) => void;
   /** Entity under the pointer, with screen position, for tooltips. */
   hover: { id: number; x: number; y: number } | null;
+  /** To take a seat, for somebody watching a shared world, or to leave one. */
+  seats?: ReactNode;
 }
 
-export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSelect, hover }: Props) {
+export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSelect, hover, seats }: Props) {
   useSyncExternalStore(game.subscribe, game.getVersion, () => 0);
   useSyncExternalStore(history.subscribe, history.getVersion, () => 0);
   /** The open book: to read, or to choose a recipe for a workshop from. */
   const [book, setBook] = useState<{ workshop: number | null } | null>(null);
   const w = game.world;
+  const { player } = game;
   const rules = w.content.src.rules;
   const phase = phaseOf(w);
   const day = dayOf(w) + 1;
@@ -70,7 +73,7 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
             <div className="muted">{isNight ? 'Night' : `${Math.round(daylight * 100)}% of daylight`}</div>
           </div>
         </div>
-        <Money game={game} />
+        {player !== null && <Money game={game} player={player} />}
         {game.canChangeSpeed && (
           <div className="panel speeds" role="radiogroup" aria-label="Speed">
             {SPEEDS.map((s) => (
@@ -83,6 +86,7 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
         )}
         <Altars w={w} />
         {game.status && <div className="panel status">{game.status}</div>}
+        {player !== null && seats}
         <button className="panel open-pedia" onClick={() => setBook({ workshop: null })}>
           <Picture parts={BOOK} width={36} height={28} /> Burrowpedia
         </button>
@@ -110,9 +114,9 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
           </div>
         )}
         <div className="help muted">
-          Right-drag to pan · scroll to zoom · drag your buildings to move them · R rotates{game.canChangeSpeed ? ' · Space pauses' : ''}
+          Right-drag to pan · scroll to zoom{player !== null && ' · drag your buildings to move them · R rotates'}{game.canChangeSpeed ? ' · Space pauses' : ''}
         </div>
-        <Toolbar game={game} history={history} used={used} onTool={onTool} rot={rot} onRotate={onRotate} />
+        {player !== null ? <Toolbar game={game} player={player} history={history} used={used} onTool={onTool} rot={rot} onRotate={onRotate} /> : seats}
       </div>
       {hover && w.entities[hover.id]?.kind === 'node' && <NodeTip w={w} e={w.entities[hover.id]!} x={hover.x} y={hover.y} />}
       {book && <Burrowpedia key={book.workshop} game={game} workshop={book.workshop} onClose={() => setBook(null)} />}
@@ -121,10 +125,10 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
 }
 
 /** The bottom bar, and over it the open drawer: the one that the tool in hand is from. */
-function Toolbar({ game, history, used, onTool, rot, onRotate }: Pick<Props, 'game' | 'history' | 'used' | 'onTool' | 'rot' | 'onRotate'>) {
+function Toolbar({ game, player, history, used, onTool, rot, onRotate }: Pick<Props, 'game' | 'history' | 'used' | 'onTool' | 'rot' | 'onRotate'> & { player: number }) {
   const w = game.world;
   const tool = used[0]!;
-  const { money } = w.players[game.player]!;
+  const { money } = w.players[player]!;
   const drawers = drawersOf(w.content);
   const open = drawers.find((d) => placeIn(d, tool) >= 0);
   const item = open?.items[placeIn(open, tool)];
@@ -134,11 +138,11 @@ function Toolbar({ game, history, used, onTool, rot, onRotate }: Pick<Props, 'ga
         <div className="panel drawer">
           <div className="hud-tools" role="radiogroup" aria-label={open.label}>
             {(tool.kind === 'demolish' ? [] : open.items).map((it, i) => {
-              const price = it.tool.kind === 'build' ? priceOf(w, game.player, { building: it.tool.building }) : it.tool.kind === 'path' ? priceOf(w, game.player, { path: it.tool.path }) : null;
+              const price = it.tool.kind === 'build' ? priceOf(w, player, { building: it.tool.building }) : it.tool.kind === 'path' ? priceOf(w, player, { path: it.tool.path }) : null;
               return (
                 <label key={it.label} className={`tool${it === item ? ' on' : ''}`} title={it.hint}>
                   <input type="radio" name={`tool-${open.key}`} checked={it === item} onChange={() => onTool(open.items[i]!.tool)} />
-                  <ToolIcon tool={it.tool} w={w} player={game.player} />
+                  <ToolIcon tool={it.tool} w={w} player={player} />
                   <span className="tool-label">{it.label}</span>
                   {price !== null && (
                     <span className={`price${price > money ? ' short' : ''}`} title={price > money ? "You can't afford this yet" : 'Price of the next one'}>
@@ -159,7 +163,7 @@ function Toolbar({ game, history, used, onTool, rot, onRotate }: Pick<Props, 'ga
                   disabled={history.size === 0}
                   title="Ctrl+Z: rebuild what was last demolished, paying for it again"
                   onClick={() => {
-                    for (const cmd of history.undo(game.player)) game.submit(cmd);
+                    for (const cmd of history.undo(player)) game.submit(cmd);
                   }}
                 >
                   ↶ Undo{history.size ? ` (${history.size})` : ''}
@@ -168,10 +172,10 @@ function Toolbar({ game, history, used, onTool, rot, onRotate }: Pick<Props, 'ga
                   className="danger"
                   title="Remove everything you have built, with every penny refunded"
                   onClick={() => {
-                    const items = builtBy(w, game.player);
+                    const items = builtBy(w, player);
                     if (!items.length) return;
                     history.push(items);
-                    game.submit({ type: 'clear', player: game.player });
+                    game.submit({ type: 'clear', player });
                   }}
                 >
                   Clear everything
@@ -186,7 +190,7 @@ function Toolbar({ game, history, used, onTool, rot, onRotate }: Pick<Props, 'ga
         {drawers.map((d) => (
           <label key={d.key} className={`tool${d === open ? ' on' : ''}`} title={d.hint}>
             <input type="radio" name="tool" checked={d === open} onChange={() => onTool(openWith(d, used))} />
-            <ToolIcon tool={openWith(d, used)} w={w} player={game.player} />
+            <ToolIcon tool={openWith(d, used)} w={w} player={player} />
             <span className="tool-label">
               <kbd>{d.key}</kbd> {d.label}
             </span>
@@ -201,17 +205,17 @@ function Toolbar({ game, history, used, onTool, rot, onRotate }: Pick<Props, 'ga
  * Money, the day's income, and (on hover, or pinned by clicking) a breakdown of what one day sells:
  * each good, how many, and its value. Goods made with other players count in full for everyone involved.
  */
-function Money({ game }: { game: GameSource }) {
+function Money({ game, player }: { game: GameSource; player: number }) {
   const [pinned, setPinned] = useState(false);
   const [hover, setHover] = useState(false);
   const w = game.world;
-  const p = w.players[game.player]!;
+  const p = w.players[player]!;
   const day = projectDay(w);
   const open = pinned || hover;
   const bonus = w.content.src.rules.altarBonusPct;
   const rows = [
-    ...Object.entries(day.sales[game.player] ?? {}).map(([g, n]) => ({ good: Number(g), n, value: w.content.values[Number(g)]!, altar: false })),
-    ...Object.entries(day.altarSales[game.player] ?? {}).map(([g, n]) => ({
+    ...Object.entries(day.sales[player] ?? {}).map(([g, n]) => ({ good: Number(g), n, value: w.content.values[Number(g)]!, altar: false })),
+    ...Object.entries(day.altarSales[player] ?? {}).map(([g, n]) => ({
       good: Number(g),
       n,
       value: Math.floor((w.content.values[Number(g)]! * (100 + bonus)) / 100),
@@ -226,7 +230,7 @@ function Money({ game }: { game: GameSource }) {
           <Nut size={28} /> {fmt(p.money)}
         </strong>
         <div className="muted">
-          +{fmt(day.income[game.player]!)} per day · yesterday +{fmt(p.lastDayIncome)}
+          +{fmt(day.income[player]!)} per day · yesterday +{fmt(p.lastDayIncome)}
         </div>
       </button>
       {open && (
@@ -250,15 +254,15 @@ function Money({ game }: { game: GameSource }) {
                 ))}
               </tbody>
               <tfoot>
-                {day.saleBonus[game.player]! > 0 && (
+                {day.saleBonus[player]! > 0 && (
                   <tr>
                     <td colSpan={3}>Altar rewards on sales</td>
-                    <td className="num">{fmt(day.saleBonus[game.player]!)}</td>
+                    <td className="num">{fmt(day.saleBonus[player]!)}</td>
                   </tr>
                 )}
                 <tr>
                   <td colSpan={3}>Per day</td>
-                  <td className="num">{fmt(day.income[game.player]!)}</td>
+                  <td className="num">{fmt(day.income[player]!)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -399,7 +403,7 @@ function Inspector({ game, history, id, onClose, onChoose }: { game: GameSource;
   const title = e.kind === 'node' ? c.nodes.get(e.def)!.name : c.buildings.get(e.def)!.name;
   const mine = e.owner === game.player;
   /** What demolishing it would remove; null if it isn't the player's to demolish. */
-  const built = builtAt(w, game.player, e.x, e.y);
+  const built = game.player === null ? null : builtAt(w, game.player, e.x, e.y);
   const recipe = e.recipe ? c.recipes.get(e.recipe) : undefined;
   const def = e.kind === 'node' ? null : c.buildings.get(e.def)!;
 
@@ -479,7 +483,7 @@ function Inspector({ game, history, id, onClose, onChoose }: { game: GameSource;
         <button
           className="danger"
           onClick={() => {
-            game.submit({ type: 'demolish', player: game.player, id });
+            if (game.player !== null) game.submit({ type: 'demolish', player: game.player, id });
             history.record(built);
             onClose();
           }}

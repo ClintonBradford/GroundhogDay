@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SIM_RULES } from '@groundhog/sim';
 import { api } from '../../convex/_generated/api';
 import { MAX_SEATS, NEW_WORLD_CONTENT } from '../../convex/game';
 import { UNUSED_SEAT_MS } from '../../convex/limits';
 import type { Id } from '../../convex/_generated/dataModel';
-import { backend, newWorld, refusal, restore, signIn, type Backend } from './setup.ts';
+import { allowGuests, backend, newWorld, refusal, restore, signIn, type Backend } from './setup.ts';
 
 afterEach(restore);
 
@@ -61,6 +61,7 @@ describe('worlds.create', () => {
 
 describe('the content a world runs on', () => {
   it('is recorded when it is created, and used for everything after', async () => {
+    allowGuests();
     const t = backend();
     const worldId = await newWorld(t);
     await t.mutation(api.worlds.join, { worldId, sessionId: 'ann', name: 'Ann' });
@@ -81,6 +82,7 @@ describe('the content a world runs on', () => {
 
 describe('what anyone can read', () => {
   it('leaves out session tokens and who created the world', async () => {
+    allowGuests();
     const t = backend();
     const worldId = await newWorld(t, { listed: true });
     await t.mutation(api.worlds.join, { worldId, sessionId: 'secret-session', name: 'Ann' });
@@ -104,6 +106,7 @@ describe('finding worlds', () => {
   });
 
   it("shows people the worlds they sit in or created, newest first, and nobody else's", async () => {
+    allowGuests();
     const t = backend();
     const alice = await signIn(t, 'Alice');
     const mine = (who: Pick<typeof t, 'query'>, sessionId: string) => who.query(api.worlds.mine, { sessionId }).then((ws) => ws.map((w) => w._id));
@@ -120,6 +123,7 @@ describe('finding worlds', () => {
 });
 
 describe("players' names in the lobby", () => {
+  beforeEach(allowGuests);
   const names = async (t: Backend) => (await t.query(api.worlds.list))[0]!.players;
   const join = (t: Backend, worldId: Id<'worlds'>, name: string) => t.mutation(api.worlds.join, { worldId, sessionId: name, name });
 
@@ -140,8 +144,8 @@ describe("players' names in the lobby", () => {
     const worldId = await newWorld(t, { listed: true, seats: 2 });
     await join(t, worldId, 'Ann');
     await join(t, worldId, 'Bob');
-    await t.mutation(api.commands.submit, { worldId, sessionId: 'Bob', cmd: { type: 'clear' } });
     vi.advanceTimersByTime(UNUSED_SEAT_MS + 1000);
+    await t.mutation(api.seats.visit, { worldId, sessionId: 'Bob' });
     await join(t, worldId, 'Cat');
     expect(await names(t)).toEqual(['Cat', 'Bob']);
   });
@@ -150,65 +154,9 @@ describe("players' names in the lobby", () => {
     const t = backend();
     const worldId = await newWorld(t, { listed: true, seats: 3 });
     await join(t, worldId, 'Ann');
-    await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { playerNames: undefined }));
+    await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { roster: undefined }));
     expect(await names(t)).toEqual(['Ann']);
     await join(t, worldId, 'Bob');
     expect(await names(t)).toEqual(['Ann', 'Bob']);
-  });
-});
-
-describe('worlds.join', () => {
-  it('hands out seats in order, and gives a returning session its own seat back', async () => {
-    const t = backend();
-    const worldId = await newWorld(t, { seats: 2 });
-    const join = (sessionId: string) => t.mutation(api.worlds.join, { worldId, sessionId, name: sessionId });
-    expect(await join('ann')).toBe(0);
-    expect(await join('bob')).toBe(1);
-    expect(await join('ann')).toBe(0);
-    expect(await refusal(join('cat'))).toBe('This world is full');
-    expect((await t.query(api.worlds.get, { worldId }))!.players).toHaveLength(2);
-  });
-
-  it('gives a seat nobody has used for a day to a newcomer, but never one that has been played', async () => {
-    const t = backend();
-    const worldId = await newWorld(t, { seats: 2 });
-    const join = (sessionId: string) => t.mutation(api.worlds.join, { worldId, sessionId, name: sessionId });
-    await join('player');
-    await join('squatter');
-    await t.mutation(api.commands.submit, { worldId, sessionId: 'player', cmd: { type: 'path', x: 11, y: 11, path: 'dirt' } });
-    vi.advanceTimersByTime(UNUSED_SEAT_MS - 1000);
-    expect(await refusal(join('newcomer'))).toBe('This world is full');
-    vi.advanceTimersByTime(2000);
-    expect(await join('newcomer')).toBe(1);
-    expect(await refusal(join('squatter'))).toBe('This world is full');
-    expect(await join('player')).toBe(0);
-  });
-
-  it("keeps every seat in worlds from before players' rows recorded whether they had built", async () => {
-    const t = backend();
-    const worldId = await newWorld(t, { seats: 1 });
-    await t.mutation(api.worlds.join, { worldId, sessionId: 'builder', name: 'x' });
-    await t.run(async (ctx) => ctx.db.patch('worlds', worldId, { nextSeq: 12 }));
-    vi.advanceTimersByTime(2 * UNUSED_SEAT_MS);
-    expect(await refusal(t.mutation(api.worlds.join, { worldId, sessionId: 'newcomer', name: 'x' }))).toBe('This world is full');
-  });
-
-  it('refuses a missing or oversized session token', async () => {
-    const t = backend();
-    const worldId = await newWorld(t);
-    for (const sessionId of ['', 'x'.repeat(65)]) expect(await refusal(t.mutation(api.worlds.join, { worldId, sessionId, name: 'x' }))).toBe('Bad session');
-  });
-
-  it('counts as activity, at most hourly', async () => {
-    const t = backend();
-    const worldId = await newWorld(t);
-    const lastActiveAt = () => t.run(async (ctx) => (await ctx.db.get('worlds', worldId))!.lastActiveAt!);
-    const created = await lastActiveAt();
-    vi.advanceTimersByTime(HOUR / 2);
-    await t.mutation(api.worlds.join, { worldId, sessionId: 'ann', name: 'Ann' });
-    expect(await lastActiveAt()).toBe(created);
-    vi.advanceTimersByTime(HOUR);
-    await t.mutation(api.worlds.join, { worldId, sessionId: 'ann', name: 'Ann' });
-    expect(await lastActiveAt()).toBe(Date.now());
   });
 });

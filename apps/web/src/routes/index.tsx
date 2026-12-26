@@ -15,6 +15,7 @@ export const Route = createFileRoute('/')({ component: Lobby });
 function Lobby() {
   const worlds = useQuery(convexQuery(api.worlds.list, {}));
   const create = useMutation(api.worlds.create);
+  const join = useMutation(api.worlds.join);
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [worldName, setWorldName] = useState('');
@@ -41,19 +42,21 @@ function Lobby() {
       </h1>
       <p className="muted">A co-op burrow-building game. Lay paths, and the groundhogs do the rest.</p>
 
-      <section className="panel">
-        <label className="field">
-          Your name{' '}
-          <input
-            value={name}
-            maxLength={30}
-            onChange={(e) => {
-              setName(e.target.value);
-              setPlayerName(e.target.value);
-            }}
-          />
-        </label>
-      </section>
+      {anonymousCreate && !auth.isAuthenticated && (
+        <section className="panel">
+          <label className="field">
+            Your name{' '}
+            <input
+              value={name}
+              maxLength={30}
+              onChange={(e) => {
+                setName(e.target.value);
+                setPlayerName(e.target.value);
+              }}
+            />
+          </label>
+        </section>
+      )}
 
       <section className="panel">
         <h2>Practice</h2>
@@ -70,7 +73,7 @@ function Lobby() {
           <p className="muted">Checking sign-in…</p>
         ) : !canCreate ? (
           <>
-            <p>Sign in with Discord to start a world. Anyone with its link can join and play without signing in.</p>
+            <p>Sign in with Discord to start a world, or to play in one. Anyone with a world's link can watch.</p>
             <SignInWithDiscord />
           </>
         ) : (
@@ -80,6 +83,8 @@ function Lobby() {
             setCreateError(null);
             try {
               const worldId = await create({ name: worldName, seats, listed, hopMs: fast ? 100 : undefined });
+              // Whoever makes a world plays in it. If this fails, its page offers them a seat.
+              await join({ worldId, sessionId: sessionId(), name, seat: 0 }).catch(() => {});
               await navigate({ to: '/w/$worldId', params: { worldId } });
             } catch (err) {
               setCreateError(err instanceof ConvexError ? String(err.data) : "Couldn't create the world. Please try again.");

@@ -6,7 +6,8 @@ export interface GameSource {
   readonly content: CheckedContent;
   /** The current world. A networked game may replace it (rollback, resync), so read it fresh each frame. */
   readonly world: World;
-  readonly player: number;
+  /** The seat this page plays, or null if it only watches. */
+  readonly player: number | null;
   readonly hopMs: number;
   /** Commands sent but not yet in effect, drawn as ghosts. */
   readonly pending: readonly Command[];

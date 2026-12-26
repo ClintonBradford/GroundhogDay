@@ -2,9 +2,10 @@ import { ConvexError, v, type Infer } from 'convex/values';
 import { MAX_REBUILD, onMap, type Scheduled } from '@groundhog/sim';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
-import { ACTIVITY_RESOLUTION_MS, COMMAND_PAGE, completionTick, contentOf, INPUT_DELAY_MS, seqFor, tickAt } from './game';
+import { COMMAND_PAGE, completionTick, contentOf, INPUT_DELAY_MS, seqFor, tickAt } from './game';
 import { commandCost, spend } from './limits';
 import { needsSnapshot, scheduleSnapshot } from './schedule';
+import { callerIn, rosterOf, seen } from './seats';
 import { commandArgs } from './validators';
 
 type ClientCommand = Infer<typeof commandArgs>;
@@ -69,11 +70,8 @@ export const submit = mutation({
   handler: async (ctx, { worldId, sessionId, cmd }) => {
     const world = await ctx.db.get('worlds', worldId);
     if (!world) throw new ConvexError('No such world');
-    const player = await ctx.db
-      .query('players')
-      .withIndex('by_session', (q) => q.eq('sessionId', sessionId).eq('worldId', worldId))
-      .unique();
-    if (!player) throw new ConvexError('Join the world first');
+    const { player, claim } = await callerIn(ctx, worldId, sessionId);
+    if (!player) throw new ConvexError(claim ? 'Sign in and claim your seat to go on playing' : 'You have no seat in this world');
     check(world, cmd);
 
     const now = Date.now();
@@ -89,13 +87,13 @@ export const submit = mutation({
 
     // Snapshots follow activity: the first command after one schedules the next (schedule.ts).
     const snapshotDue = needsSnapshot(world, now) ? await scheduleSnapshot(ctx, world, tick) : undefined;
-    const lastActiveAt = now - (world.lastActiveAt ?? 0) > ACTIVITY_RESOLUTION_MS ? now : undefined;
+    const activity = seen(world, await rosterOf(ctx, world), player.seat, now);
     // This command may change when the world completes. The next snapshot predicts again.
     const mayChangeCompletion = world.completesAt !== undefined;
-    if (snapshotDue !== undefined || lastActiveAt !== undefined || mayChangeCompletion)
+    if (snapshotDue !== undefined || Object.keys(activity).length || mayChangeCompletion)
       await ctx.db.patch('worlds', worldId, {
         ...(snapshotDue !== undefined && { snapshotDue }),
-        ...(lastActiveAt !== undefined && { lastActiveAt }),
+        ...activity,
         ...(mayChangeCompletion && { completesAt: undefined }),
       });
     return { seq, tick };

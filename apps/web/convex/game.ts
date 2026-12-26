@@ -88,6 +88,15 @@ export function completionTick(world: { completedAt?: number; completesAt?: numb
   return world.completedAt ?? ((world.predictedBy ?? 1) === SIM_RULES ? world.completesAt : undefined);
 }
 
+/**
+ * When a world is (or will be) complete, in server time, or null if that isn't known. Clients compare it with the
+ * clock themselves: a subscribed query doesn't run again just because time passes.
+ */
+export function completeAt(world: Parameters<typeof completionTick>[0] & { startedAt: number; hopMs: number }) {
+  const tick = completionTick(world);
+  return tick === undefined ? null : world.startedAt + tick * world.hopMs;
+}
+
 /** Most commands `commands.after` returns at once. At a few KB each at most, a page stays well inside the read limit. */
 export const COMMAND_PAGE = 256;
 /** Commands in one of a client's live pages, which are sent again in full whenever a command lands in them. */

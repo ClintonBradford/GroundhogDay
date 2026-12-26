@@ -42,7 +42,8 @@ export interface NetGameInit {
   client: ConvexReactClient;
   worldId: Id<'worlds'>;
   sessionId: string;
-  seat: number;
+  /** The caller's seat, or null to watch. */
+  seat: number | null;
   world: { name: string; startedAt: number; hopMs: number; content: string };
   snapshot: { tick: number; hash: number; data: string };
   /** Server clock minus local clock, in ms. */
@@ -61,7 +62,7 @@ export interface NetGameInit {
 export class NetGame implements GameSource {
   readonly content: CheckedContent;
   world: World;
-  readonly player: number;
+  readonly player: number | null;
   readonly hopMs: number;
   readonly speed = 1;
   readonly canChangeSpeed = false;
@@ -112,7 +113,7 @@ export class NetGame implements GameSource {
   }
 
   get status() {
-    const parts = [`${this.init.world.name} · seat ${this.player + 1}`];
+    const parts = [`${this.init.world.name} · ${this.player === null ? 'watching' : `seat ${this.player + 1}`}`];
     if (this.rollbacks) parts.push(`${this.rollbacks} rollback${this.rollbacks > 1 ? 's' : ''}`);
     if (this.resyncs) parts.push(`${this.resyncs} resync${this.resyncs > 1 ? 's' : ''}`);
     if (this.outdated) parts.push(OUTDATED);
@@ -130,7 +131,7 @@ export class NetGame implements GameSource {
 
   submit(cmd: Command) {
     // It was meant for the world this page shows.
-    if (this.outdated) return;
+    if (this.outdated || this.player === null) return;
     const entry = { cmd, at: null as string | null };
     this.submissions.push(entry);
     this.emit();

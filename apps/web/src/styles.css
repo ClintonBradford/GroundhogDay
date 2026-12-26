@@ -635,6 +635,42 @@ kbd {
   align-self: center;
 }
 
+.seats {
+  max-width: 460px;
+}
+
+.seats p {
+  margin: 6px 0;
+}
+
+.seats ul {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  max-height: 38vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+}
+
+.seats li {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.seats .swatch {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+}
+
+.leave {
+  align-self: center;
+}
+
 .banner {
   position: absolute;
   top: 100px;

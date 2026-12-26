@@ -79,7 +79,7 @@ Things to know:
 - **A preview keeps its data between pushes.** If a schema change no longer fits that data,
   the deploy fails. Delete that preview deployment on the Convex dashboard and push again.
 - **PRs from forks never get a preview:** they receive no secrets.
-- **Joining needs no sign-in,** so anyone can call the public functions. Each player's commands are
+- **Watching needs no sign-in,** so anyone can call the public functions. Each player's commands are
   limited (`apps/web/convex/limits.ts`), but refused calls still count towards Convex's quota. Set a
   warning threshold under Usage Limits in each production deployment's settings. A disable threshold
   also caps the cost, but takes the game down until the day or month ends.
@@ -89,7 +89,7 @@ Things to know:
 
 ## Sign-in
 
-Creating a shared world needs a Discord sign-in (Convex Auth); joining and playing don't.
+Creating a shared world, or playing in one, needs a Discord sign-in (Convex Auth); watching doesn't.
 `apps/web/convex/convex.config.ts` declares these variables, and a deploy fails while a
 required one is missing:
 
@@ -98,13 +98,13 @@ required one is missing:
 | `AUTH_DISCORD_CLIENT_ID` | the Discord application's client id | any value, e.g. `unused` |
 | `AUTH_DISCORD_CLIENT_SECRET` | the Discord application's client secret | any value, e.g. `unused` |
 | `SITE_URL` | set by CI to the site's origin | unset |
-| `ANONYMOUS_WORLDS` | unset | `allow` (also offers the fast clock) |
+| `ANONYMOUS_WORLDS` | unset | `allow` (guests can create worlds and play, and use the fast clock) |
 
 Discord sends players back to one fixed address per deployment,
 `<CONVEX_SITE_URL>/oauth/discord/callback`. One Discord application can list the redirects of
 live, dev and local development together. Previews can't sign in, since each has a new
 address. Set `ANONYMOUS_WORLDS=allow` on any other deployment the browser smoke tests run
-against, since they create worlds without signing in.
+against, since they play without signing in.
 
 ## Credentials
 

@@ -15,6 +15,7 @@ import type * as crons from "../crons.js";
 import type * as game from "../game.js";
 import type * as limits from "../limits.js";
 import type * as schedule from "../schedule.js";
+import type * as seats from "../seats.js";
 import type * as snapshots from "../snapshots.js";
 import type * as users from "../users.js";
 import type * as validators from "../validators.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   game: typeof game;
   limits: typeof limits;
   schedule: typeof schedule;
+  seats: typeof seats;
   snapshots: typeof snapshots;
   users: typeof users;
   validators: typeof validators;

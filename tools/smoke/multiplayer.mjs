@@ -1,5 +1,6 @@
-// Two-player smoke test: two browser profiles join one shared world (fast clock); one builds a ring road
+// Two-player smoke test: two browser profiles play in one shared world (fast clock); one builds a ring road
 // and a groundhog hole; both must see it, earn the same, and agree on state hashes at shared checkpoints.
+// The second starts by watching, takes a seat, and leaves it at the end.
 // Usage: node tools/smoke/multiplayer.mjs [baseUrl] [outDir]   (needs `pnpm dev` running; uses Edge)
 import { chromium } from 'playwright-core';
 
@@ -31,7 +32,14 @@ const worldUrl = alice.url();
 
 const bob = await open('Bob');
 await bob.goto(worldUrl);
-await bob.waitForSelector('text=Burrowpedia');
+// The link only watches: no money, no tools, and a seat to take.
+const seat = (page) => page.evaluate(() => window.__game?.player);
+await bob.getByText("You're watching").waitFor();
+const watching = (await seat(bob)) === null && (await bob.getByRole('radiogroup', { name: 'Tools' }).count()) === 0;
+await bob.screenshot({ path: `${out}/mp-bob-watching.png` });
+await bob.getByRole('button', { name: 'Sit in seat 2' }).click();
+await bob.getByRole('radiogroup', { name: 'Tools' }).waitFor();
+const sat = (await seat(alice)) === 0 && (await seat(bob)) === 1;
 
 // Alice (seat 1, burrow centred on 13,13) builds a ring road and a hole. The camera starts centred on
 // her burrow at scale 1 in a 1200×800 viewport.
@@ -101,6 +109,13 @@ const b2 = await probe(bob);
 const serverOk = a2.boundary === b2.boundary && a2.boundary >= 3 * 164 && a2.hash !== null && a2.hash === b2.hash && !/resync/.test(b2.status);
 await alice.screenshot({ path: `${out}/mp-alice-reloaded.png` });
 
-console.log(JSON.stringify({ worldUrl, alice: a, bob: b, sameStateAtLastDawn: ok, afterReload: { alice: a2, bob: b2 }, matchesServer: serverOk, errors }, null, 2));
-if (!ok || !serverOk || errors.length) process.exitCode = 1;
+// Bob gives up his seat, and goes back to watching.
+await bob.getByRole('button', { name: 'Leave seat' }).click();
+await bob.getByRole('button', { name: 'Leave', exact: true }).click();
+await bob.getByText("You're watching").waitFor();
+const left = (await seat(bob)) === null;
+const seatsOk = watching && sat && left;
+
+console.log(JSON.stringify({ worldUrl, seats: { watching, sat, left }, alice: a, bob: b, sameStateAtLastDawn: ok, afterReload: { alice: a2, bob: b2 }, matchesServer: serverOk, errors }, null, 2));
+if (!ok || !serverOk || !seatsOk || errors.length) process.exitCode = 1;
 await browser.close();

@@ -196,7 +196,12 @@ What it would need here:
   - gems that only other players have;
   - shared credit for goods made together (§1);
   - shared goals: altars and world-wide shrines.
-- **[D] Finding a world.** A world is private to people with its link unless its creator lists it in the lobby. A player who has built nothing a day after sitting down gives up their seat if someone else needs it. Today only creating a world needs a Discord sign-in; from v1.0 playing in one will too ([PLAN.md](PLAN.md#road-to-v10)).
+- **[D] Finding a world.** A world is private to people with its link unless its creator lists it in the lobby. Creating a world and playing in one need a Discord sign-in; watching doesn't, and neither does practice.
+- **[D] Seats.**
+  - A world's link only watches it, full or finished ones too. A button takes a seat.
+  - A seat belongs to the player's Discord account, so it is theirs on any device, under their Discord name. An account has one seat in a world.
+  - A player can leave their seat for good. Its land, buildings, money and gem stay, and go to whoever sits there next.
+  - Anyone can take over a seat in the same way once its player hasn't opened the world for 3 days, since many worlds can't be finished without every player's gem.
 - Players hand goods across territory borders using cranes, and later fling pairs.
 
 ## 9. Open questions
