@@ -187,7 +187,7 @@ What it would need here:
   - **Wanted deliveries pay a bonus.** Each good an altar takes pays its value plus a bonus (`altarBonusPct` in the content rules, 20% by default) to every player whose resources went into it, whether or not the altar is finished that day.
   - Some altars need goods with several players' gems (the original's "heirs").
   - **When every altar is finished in the same day, the world is complete.** It can still be visited but no longer changed, until a week passes with no visits and it is cleared (§2).
-- Shrines and totems are not built yet.
+- **[D]** Shrines and totems are not built yet, and wait until after v1.0.
 
 ## 8. Multiplayer shape
 
@@ -196,7 +196,7 @@ What it would need here:
   - gems that only other players have;
   - shared credit for goods made together (§1);
   - shared goals: altars and world-wide shrines.
-- **[D] Finding a world.** A world is private to people with its link unless its creator lists it in the lobby. A player who has built nothing a day after sitting down gives up their seat if someone else needs it.
+- **[D] Finding a world.** A world is private to people with its link unless its creator lists it in the lobby. A player who has built nothing a day after sitting down gives up their seat if someone else needs it. Today only creating a world needs a Discord sign-in; from v1.0 playing in one will too ([PLAN.md](PLAN.md#road-to-v10)).
 - Players hand goods across territory borders using cranes, and later fling pairs.
 
 ## 9. Open questions
