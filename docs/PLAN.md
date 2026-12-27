@@ -132,7 +132,7 @@ Each step is its own pull request, or a few, in this order:
    - A results screen with the days taken and each player's share, and a "while you were away" summary ([RULES §8](RULES.md#8-multiplayer-shape)).
 5. **Prove it holds up.**
    - A load test with 8 players and 500+ groundhogs. Done: `pnpm load` (`apps/web/test/load/`). With everybody building nonstop, every page stays the same as the others and the server.
-   - The browser tests in CI.
+   - The browser tests in CI. Done: the `browser` job, against a backend of its own.
    - A trial with real players on dev.
 6. **Polish and release.** Sound with a mute button, touch panning and zooming, a licence, then the tag `v1.0.0`.
 
