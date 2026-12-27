@@ -101,6 +101,8 @@ export class NetGame implements GameSource {
   private outdated = false;
   /** Waiting for a snapshot to catch up from, rather than simulating everything missed. */
   private waiting = false;
+  /** The commands there were when the page opened have arrived. */
+  private hasLog = false;
   /** Why the last command wasn't accepted, until one is. */
   private sendError: string | null = null;
 
@@ -117,6 +119,7 @@ export class NetGame implements GameSource {
       // The server trusts commands this old to have committed when it takes a snapshot; so do we.
       settledTick: () => this.serverTick() - Math.ceil(SNAPSHOT_MARGIN_MS / this.hopMs),
       onRows: (rows) => this.receive(rows),
+      onLive: () => (this.hasLog = true),
       onError: (e) => (this.notice = `commands: ${e instanceof Error ? e.message : String(e)}`),
     });
     this.commands.start({ tick: init.snapshot.tick, seq: -1 });
@@ -156,6 +159,11 @@ export class NetGame implements GameSource {
 
   get status() {
     return [this.outdated && OUTDATED, this.sendError, this.notice].filter(Boolean).join(' · ') || null;
+  }
+
+  /** Whether the world is as the server has it now, rather than still catching up. */
+  get upToDate() {
+    return this.hasLog && !this.waiting && !this.outdated && this.world.tick >= this.serverTick() - 2;
   }
 
   /** The world tick the server clock says it is now. */

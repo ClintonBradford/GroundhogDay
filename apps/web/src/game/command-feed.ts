@@ -24,6 +24,8 @@ export interface CommandFeedOptions {
   /** Receives rows in no particular order between calls, often including ones passed before. */
   onRows: (rows: readonly Scheduled[]) => void;
   onError: (e: unknown) => void;
+  /** Everything there was at the start has been read. */
+  onLive?: () => void;
 }
 
 /**
@@ -66,6 +68,7 @@ export class CommandFeed {
         if (last) after = { tick: last.tick, seq: last.seq };
         more = rows.length >= pageSize.catchUp && last === rows.at(-1);
       }
+      this.options.onLive?.();
     } catch (e) {
       if (run !== this.run) return;
       onError(e);

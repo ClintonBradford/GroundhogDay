@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_GEM } from '@groundhog/content';
-import { altarFilled, altarMelted, builtAt, builtBy, craneSides, cycleLength, dayOf, NONE, phaseOf, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
+import { altarFilled, altarMelted, builtAt, builtBy, craneSides, dayOf, NONE, phaseOf, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
 import { bookSprite } from '#/game/art/icons.ts';
@@ -11,6 +11,7 @@ import { Burrowpedia, Inputs } from './Burrowpedia.tsx';
 import type { Extras } from './Game.tsx';
 import { ToolIcon } from './Icons.tsx';
 import { GoodIcon, Nut, Picture } from './Picture.tsx';
+import { Results } from './Results.tsx';
 import { Swatch } from './Swatch.tsx';
 
 const BOOK = [{ art: bookSprite, x: 0, y: 0 }];
@@ -102,14 +103,7 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
 
       {selected !== null && w.entities[selected] && <Inspector game={game} history={history} id={selected} onClose={() => onSelect(null)} onChoose={() => setBook({ workshop: selected })} />}
 
-      {w.completedAt !== null && (
-        <div className="banner panel">
-          <strong>🎉 Every altar was finished in one day!</strong>
-          <div>
-            This world is complete after {Math.floor(w.completedAt / cycleLength(w)) + 1} days. You can still look around, but nothing more can be built.
-          </div>
-        </div>
-      )}
+      {w.completedAt !== null && <Results game={game} />}
 
       <div className="hud-bottom">
         {recent.length > 0 && (

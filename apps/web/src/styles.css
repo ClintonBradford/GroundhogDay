@@ -953,6 +953,57 @@ button.who .muted {
   max-width: 480px;
 }
 
+.results {
+  width: min(620px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100% - 240px);
+  overflow-y: auto;
+  z-index: 4;
+}
+
+.results p {
+  margin: 8px 0;
+}
+
+.results table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.results th {
+  border-bottom: 2.5px solid var(--ink);
+}
+
+.results th,
+.results td {
+  padding: 4px 6px;
+}
+
+.results .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.results .gave {
+  display: inline-flex;
+  flex-wrap: wrap;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.away-news {
+  width: 100%;
+}
+
+.away-news ul {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
 .wants {
   list-style: none;
   margin: 4px 0;
