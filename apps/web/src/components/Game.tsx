@@ -9,19 +9,36 @@ import { Hud } from './Hud.tsx';
 /** Takes a tool in hand. */
 const use = (used: readonly Tool[], tool: Tool): readonly Tool[] => [tool, ...used.filter((t) => !sameTool(t, tool))];
 
-/**
- * The playable game: a Pixi canvas with a React HUD over it. Client-only. `seats` goes with it once it has started:
- * over the map for a player, and in place of the tools for somebody who only watches.
- */
-export function Game({ load, seats }: { load: () => Promise<GameSource>; seats?: (game: GameSource) => ReactNode }) {
+/** What the interface can do with the map. */
+export interface MapControls {
+  /** Move the camera to a tile. */
+  lookAt: (x: number, y: number) => void;
+  /** Whether the next click on the map points at a place for the other players. */
+  pointing: boolean;
+  setPointing: (on: boolean) => void;
+}
+
+/** What a shared world adds to the interface. */
+export interface Shared {
+  /** In the top bar. */
+  top: ReactNode;
+  /** Over the left of the map. */
+  side: ReactNode;
+  /** In place of the tools, for somebody who only watches. */
+  bottom: ReactNode;
+}
+
+/** The playable game: a Pixi canvas with a React HUD over it. Client-only. */
+export function Game<G extends GameSource>({ load, shared }: { load: () => Promise<G>; shared?: (game: G, map: MapControls) => Shared }) {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<Renderer | null>(null);
-  const [game, setGame] = useState<GameSource | null>(null);
+  const [game, setGame] = useState<G | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The tool in hand, and before it all that were used, the latest first. */
   const [used, setUsed] = useState<readonly Tool[]>([{ kind: 'inspect' }]);
   const tool = used[0]!;
   const [rot, setRot] = useState<Dir>(1);
+  const [pointing, setPointing] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [history, setHistory] = useState<DemolishHistory | null>(null);
   // The key handler reads these without re-registering.
@@ -33,12 +50,12 @@ export function Game({ load, seats }: { load: () => Promise<GameSource>; seats?:
 
   useEffect(() => {
     let cancelled = false;
-    let g: GameSource | null = null;
+    let g: G | null = null;
     (async () => {
       const { Renderer } = await import('#/game/renderer.ts');
       g = await load();
       if (cancelled) return g.destroy();
-      const r = await Renderer.create(host.current!, g, { onSelect: setSelected, onHover: setHover });
+      const r = await Renderer.create(host.current!, g, { onSelect: setSelected, onHover: setHover, onPointed: () => setPointing(false) });
       if (cancelled) {
         r.destroy();
         g.destroy();
@@ -68,6 +85,9 @@ export function Game({ load, seats }: { load: () => Promise<GameSource>; seats?:
   useEffect(() => {
     if (renderer.current) renderer.current.rot = rot;
   }, [rot, game]);
+  useEffect(() => {
+    if (renderer.current) renderer.current.pointing = pointing;
+  }, [pointing, game]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -94,7 +114,11 @@ export function Game({ load, seats }: { load: () => Promise<GameSource>; seats?:
         }
         setRot((r) => ((r + delta) & 3) as Dir);
       }
-      else if (e.key === 'Escape') setUsed((all) => use(all, { kind: 'inspect' }));
+      else if ((e.key === 'p' || e.key === 'P') && game?.people && game.player !== null) setPointing((on) => !on);
+      else if (e.key === 'Escape') {
+        setPointing(false);
+        setUsed((all) => use(all, { kind: 'inspect' }));
+      }
       else if (e.key === ' ' && game?.canChangeSpeed) {
         e.preventDefault();
         game.setSpeed(game.speed === 0 ? 1 : 0);
@@ -109,11 +133,16 @@ export function Game({ load, seats }: { load: () => Promise<GameSource>; seats?:
     renderer.current?.select(id);
   };
 
+  const lookAt = (x: number, y: number) => renderer.current?.lookAt(x, y);
+
   return (
     <div className="game">
-      <div ref={host} className="canvas-host" onMouseLeave={() => setHover(null)} />
+      <div ref={host} className={`canvas-host${pointing ? ' pointing' : ''}`} onMouseLeave={() => setHover(null)} />
       {game && history ? (
-        <Hud game={game} history={history} used={used} onTool={(t) => setUsed((all) => use(all, t))} rot={rot} onRotate={setRot} selected={selected} onSelect={select} hover={hover} seats={seats?.(game)} />
+        <Hud game={game} history={history} used={used} onTool={(t) => {
+            setPointing(false);
+            setUsed((all) => use(all, t));
+          }} rot={rot} onRotate={setRot} selected={selected} onSelect={select} hover={hover} shared={shared?.(game, { lookAt, pointing, setPointing })} />
       ) : (
         <div className="loading">{error ? `Couldn't start: ${error}` : 'Waking the groundhogs…'}</div>
       )}

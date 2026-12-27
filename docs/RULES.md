@@ -202,6 +202,11 @@ What it would need here:
   - A seat belongs to the player's Discord account, so it is theirs on any device, under their Discord name. An account has one seat in a world.
   - A player can leave their seat for good. Its land, buildings, money and gem stay, and go to whoever sits there next.
   - Anyone can take over a seat in the same way once its player hasn't opened the world for 3 days, since many worlds can't be finished without every player's gem.
+- **[D] Seeing and talking to each other.**
+  - Every burrow has its player's name over it, and the list of players shows each one's gem and who is here now. Selecting anything shows whose it is.
+  - Players can point at a place on the map. Everybody looking at the world sees it for a few seconds, with an arrow for those looking elsewhere.
+  - Players can chat, in messages of up to 200 characters. The world keeps the latest 60. Whoever only watches can't read or write them.
+  - Messages and pings are limited together: up to six at once, then one every two seconds.
 - Players hand goods across territory borders using cranes, and later fling pairs.
 
 ## 9. Open questions

@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { ANY_GEM } from '@groundhog/content';
 import { altarFilled, altarMelted, builtAt, builtBy, craneSides, cycleLength, dayOf, NONE, phaseOf, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
@@ -8,8 +8,10 @@ import { statueSprite } from '#/game/art/buildings.ts';
 import { altarState } from '#/game/scene.ts';
 import { drawersOf, openWith, placeIn, type Tool } from '#/game/tools.ts';
 import { Burrowpedia, Inputs } from './Burrowpedia.tsx';
+import type { Shared } from './Game.tsx';
 import { ToolIcon } from './Icons.tsx';
 import { GoodIcon, Nut, Picture } from './Picture.tsx';
+import { Swatch } from './Swatch.tsx';
 
 const BOOK = [{ art: bookSprite, x: 0, y: 0 }];
 const ARROWS = ['↑ north', '→ east', '↓ south', '← west'];
@@ -33,11 +35,11 @@ interface Props {
   onSelect: (id: number | null) => void;
   /** Entity under the pointer, with screen position, for tooltips. */
   hover: { id: number; x: number; y: number } | null;
-  /** To take a seat, for somebody watching a shared world, or to leave one. */
-  seats?: ReactNode;
+  /** The other players, in a shared world. */
+  shared?: Shared;
 }
 
-export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSelect, hover, seats }: Props) {
+export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSelect, hover, shared }: Props) {
   useSyncExternalStore(game.subscribe, game.getVersion, () => 0);
   useSyncExternalStore(history.subscribe, history.getVersion, () => 0);
   /** The open book: to read, or to choose a recipe for a workshop from. */
@@ -85,12 +87,18 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
           </div>
         )}
         <Altars w={w} />
-        {game.status && <div className="panel status">{game.status}</div>}
-        {player !== null && seats}
+        {shared?.top}
+        {game.status && (
+          <div className="panel status" role="status">
+            {game.status}
+          </div>
+        )}
         <button className="panel open-pedia" onClick={() => setBook({ workshop: null })}>
           <Picture parts={BOOK} width={36} height={28} /> Burrowpedia
         </button>
       </div>
+
+      {shared && <div className="hud-side">{shared.side}</div>}
 
       {selected !== null && w.entities[selected] && <Inspector game={game} history={history} id={selected} onClose={() => onSelect(null)} onChoose={() => setBook({ workshop: selected })} />}
 
@@ -116,7 +124,7 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
         <div className="help muted">
           Right-drag to pan · scroll to zoom{player !== null && ' · drag your buildings to move them · R rotates'}{game.canChangeSpeed ? ' · Space pauses' : ''}
         </div>
-        {player !== null ? <Toolbar game={game} player={player} history={history} used={used} onTool={onTool} rot={rot} onRotate={onRotate} /> : seats}
+        {player !== null ? <Toolbar game={game} player={player} history={history} used={used} onTool={onTool} rot={rot} onRotate={onRotate} /> : shared?.bottom}
       </div>
       {hover && w.entities[hover.id]?.kind === 'node' && <NodeTip w={w} e={w.entities[hover.id]!} x={hover.x} y={hover.y} />}
       {book && <Burrowpedia key={book.workshop} game={game} workshop={book.workshop} onClose={() => setBook(null)} />}
@@ -395,6 +403,20 @@ function CraneNote({ w, e }: { w: World; e: Entity }) {
   );
 }
 
+/** Whose it is or, for something that stands there by itself, on whose land. */
+function Owner({ game, e }: { game: GameSource; e: Entity }) {
+  const w = game.world;
+  const wild = e.kind === 'node';
+  const seat = wild ? w.owner[e.y * w.width + e.x]! : e.owner;
+  if (!game.people || seat === NONE) return null;
+  const whose = seat === game.player ? (wild ? 'your' : 'Yours') : game.people[seat] ? `${game.people[seat].name}'s` : `Seat ${seat + 1}'s`;
+  return (
+    <p className="owner">
+      <Swatch seat={seat} /> {wild ? `On ${whose} land` : whose}
+    </p>
+  );
+}
+
 function Inspector({ game, history, id, onClose, onChoose }: { game: GameSource; history: DemolishHistory; id: number; onClose: () => void; onChoose: () => void }) {
   const w = game.world;
   const e = w.entities[id]!;
@@ -415,6 +437,7 @@ function Inspector({ game, history, id, onClose, onChoose }: { game: GameSource;
           ✕
         </button>
       </header>
+      <Owner game={game} e={e} />
       {e.kind === 'node' && (
         <p>
           {e.stock} left today (restocks at dawn, {c.nodes.get(e.def)!.yield} a day).

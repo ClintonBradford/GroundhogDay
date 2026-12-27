@@ -14,18 +14,25 @@ import {
   type World,
 } from '@groundhog/sim';
 import type { ConvexReactClient } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import { COMMAND_PAGE, CONTENT, contentOf, LIVE_COMMAND_PAGE, SNAPSHOT_MARGIN_MS } from '../../convex/game';
 import { CommandFeed } from './command-feed.ts';
-import type { GameSource } from './source.ts';
+import type { GameSource, Ping } from './source.ts';
 
 /** What to tell a player whose page is older than the server. A new page can take a few minutes to arrive (docs/DEPLOY.md). */
 export const OUTDATED = 'The game has been updated. Reload the page to go on playing; if this message stays, try again in a few minutes.';
 
 /** Whether this page can play a world as the server does. */
 export const canPlay = (world: { content: string; rules: number }) => world.rules === SIM_RULES && Object.hasOwn(CONTENT, world.content);
+
+/** How long a ping shows. */
+const PING_MS = 8000;
+
+/** How long to wait before following a query again that failed. */
+const RETRY_MS = 3000;
 
 /** Local checkpoints for rollback: one every this many hops, and at every cycle boundary. */
 const CHECKPOINT_EVERY = 16;
@@ -74,11 +81,19 @@ export class NetGame implements GameSource {
   private submissions: Array<{ cmd: Command; at: string | null }> = [];
   private checkpoints: Checkpoint[] = [];
   private commands: CommandFeed;
-  private stopSnapshots: (() => void) | null = null;
+  private stops: Array<() => void> = [];
+  /** The seats and which is the caller's, or null until the server has told us. */
+  seats: FunctionReturnType<typeof api.seats.of> = null;
+  /** What the players said last, for those who may read it. */
+  messages: FunctionReturnType<typeof api.chat.log> = [];
+  private readsChat = false;
+  /** Everybody's last ping, however long ago. */
+  private pinged: ReadonlyArray<Ping & { at: number }> = [];
   private listeners = new Set<() => void>();
   private version = 0;
-  private resyncs = 0;
-  private rollbacks = 0;
+  /** Times the world was loaded again from the server, and rewound for a command that came late. For tests. */
+  resyncs = 0;
+  rollbacks = 0;
   private notice: string | null = null;
   /** The server's newest snapshot, until `update` has compared it with local state. */
   private unchecked: { tick: number; hash: number; rules: number } | null = null;
@@ -105,7 +120,34 @@ export class NetGame implements GameSource {
       onError: (e) => (this.notice = `commands: ${e instanceof Error ? e.message : String(e)}`),
     });
     this.commands.start({ tick: init.snapshot.tick, seq: -1 });
-    this.watchSnapshots();
+    // Runs from `update`: see `check`.
+    this.follow(() => init.client.watchQuery(api.snapshots.latestHash, { worldId: init.worldId }), (snap) => (this.unchecked = snap));
+    this.follow(() => init.client.watchQuery(api.seats.of, { worldId: init.worldId, sessionId: init.sessionId }), (seats) => {
+      this.seats = seats;
+      this.emit();
+      const chatId = seats?.chat;
+      if (!chatId || this.readsChat) return;
+      this.readsChat = true;
+      this.follow(() => init.client.watchQuery(api.chat.log, { chatId }), (messages) => {
+        this.messages = messages;
+        this.emit();
+      });
+    });
+    this.follow(() => init.client.watchQuery(api.chat.pings, { worldId: init.worldId }), (pings) => (this.pinged = pings));
+  }
+
+  get people() {
+    return this.seats?.seats ?? null;
+  }
+
+  get name() {
+    return this.init.world.name;
+  }
+
+  get pings(): readonly Ping[] {
+    if (!this.pinged.length) return this.pinged;
+    const now = Date.now() + this.init.clockOffset;
+    return this.pinged.filter((p) => now - p.at < PING_MS);
   }
 
   get pending(): readonly Command[] {
@@ -113,13 +155,7 @@ export class NetGame implements GameSource {
   }
 
   get status() {
-    const parts = [`${this.init.world.name} · ${this.player === null ? 'watching' : `seat ${this.player + 1}`}`];
-    if (this.rollbacks) parts.push(`${this.rollbacks} rollback${this.rollbacks > 1 ? 's' : ''}`);
-    if (this.resyncs) parts.push(`${this.resyncs} resync${this.resyncs > 1 ? 's' : ''}`);
-    if (this.outdated) parts.push(OUTDATED);
-    if (this.sendError) parts.push(this.sendError);
-    if (this.notice) parts.push(this.notice);
-    return parts.join(' · ');
+    return [this.outdated && OUTDATED, this.sendError, this.notice].filter(Boolean).join(' · ') || null;
   }
 
   /** The world tick the server clock says it is now. */
@@ -152,6 +188,17 @@ export class NetGame implements GameSource {
         this.sendError = `send failed: ${e instanceof ConvexError ? String(e.data) : e instanceof Error ? e.message : String(e)}`;
         this.dropSubmission(entry);
       });
+  }
+
+  point(x: number, y: number) {
+    if (this.player === null) return;
+    this.init.client.mutation(api.chat.ping, { worldId: this.init.worldId, sessionId: this.init.sessionId, x, y }).then(
+      () => (this.sendError = null),
+      (e: unknown) => {
+        this.sendError = e instanceof ConvexError ? String(e.data) : "couldn't point there";
+        this.emit();
+      },
+    );
   }
 
   private dropSubmission(entry: { at: string | null }) {
@@ -236,15 +283,31 @@ export class NetGame implements GameSource {
     this.advanceTo(resumeAt);
   }
 
-  private watchSnapshots() {
-    const watch = this.init.client.watchQuery(api.snapshots.latestHash, { worldId: this.init.worldId });
-    this.stopSnapshots = watch.onUpdate(() => {
-      try {
-        this.unchecked = watch.localQueryResult() ?? null;
-      } catch {
-        // Try again when it next changes.
-      }
-    });
+  /**
+   * Keep up with a query. When it fails, what it said last still stands, and it is asked again a little later: the
+   * server only runs it again by itself when what it reads has changed.
+   */
+  private follow<T>(watch: () => { localQueryResult: () => T | undefined; onUpdate: (cb: () => void) => () => void }, take: (result: T) => void) {
+    let stop = () => {};
+    const start = () => {
+      const query = watch();
+      const read = () => {
+        let result;
+        try {
+          result = query.localQueryResult();
+        } catch {
+          stop();
+          const timer = setTimeout(start, RETRY_MS);
+          stop = () => clearTimeout(timer);
+          return;
+        }
+        if (result !== undefined) take(result);
+      };
+      stop = query.onUpdate(read);
+      read();
+    };
+    this.stops.push(() => stop());
+    start();
   }
 
   /**
@@ -307,7 +370,7 @@ export class NetGame implements GameSource {
 
   destroy() {
     this.commands.stop();
-    this.stopSnapshots?.();
+    for (const stop of this.stops) stop();
     this.listeners.clear();
   }
 

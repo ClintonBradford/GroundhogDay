@@ -25,7 +25,7 @@ describe('sitting down', () => {
     const worldId = await newWorld(t);
     const stranger = guest(t, 'stranger');
     expect(await refusal(join(stranger, worldId))).toBe('Sign in to play');
-    expect(await seats(stranger, worldId)).toEqual({ mine: null, claim: null, seats: [null, null], canSit: false, completeAt: null });
+    expect(await seats(stranger, worldId)).toEqual({ mine: null, claim: null, seats: [null, null], canSit: false, completeAt: null, chat: null });
     expect(await refusal(build(stranger, worldId))).toBe('You have no seat in this world');
   });
 
@@ -178,22 +178,28 @@ describe('a seat nobody uses', () => {
 });
 
 describe('visits', () => {
-  it('are noted at most hourly, and those who only watch keep the world but no seat', async () => {
+  it('are noted when a player comes, then at most hourly, and those who only watch keep the world but no seat', async () => {
     const t = backend();
     const worldId = await newWorld(t);
     const ann = await person(t, 'Ann');
     await join(ann, worldId);
     const world = () => t.run(async (ctx) => (await ctx.db.get('worlds', worldId))!);
-    const start = (await world()).lastActiveAt!;
+    await visit(ann, worldId);
+    const { lastActiveAt, roster } = await world();
+    const start = roster![0]!.seenAt;
+    expect(start).toBeGreaterThanOrEqual(lastActiveAt!);
     vi.advanceTimersByTime(ACTIVITY_RESOLUTION_MS / 2);
     await visit(ann, worldId);
-    expect(await world()).toMatchObject({ lastActiveAt: start, roster: [{ seat: 0, name: 'Ann', seenAt: start }] });
+    expect(await world()).toMatchObject({ lastActiveAt, roster: [{ seat: 0, name: 'Ann', seenAt: start }] });
     vi.advanceTimersByTime(ACTIVITY_RESOLUTION_MS);
+    // By now she counts as away, as of her last visit.
+    await t.finishInProgressScheduledFunctions();
+    const left = (await world()).roster![0]!.seenAt;
     await visit(guest(t, 'stranger'), worldId);
-    expect((await world()).lastActiveAt).toBeGreaterThan(start);
-    expect((await world()).roster![0]!.seenAt).toBe(start);
+    expect((await world()).lastActiveAt).toBeGreaterThan(left);
+    expect((await world()).roster![0]!.seenAt).toBe(left);
     await visit(ann, worldId);
-    expect((await world()).roster![0]!.seenAt).toBeGreaterThan(start);
+    expect((await world()).roster![0]!.seenAt).toBeGreaterThan(left);
   });
 });
 

@@ -2,7 +2,8 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useConvex, useConvexAuth } from 'convex/react';
 import { useCallback, useEffect, useState } from 'react';
 import { Game } from '#/components/Game.tsx';
-import { Seats } from '#/components/Seats.tsx';
+import { Chat } from '#/components/Chat.tsx';
+import { Players, Take } from '#/components/Seats.tsx';
 import { sessionId } from '#/game/session.ts';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
@@ -38,7 +39,11 @@ function SharedWorld() {
         const clockOffset = await measureClockOffset(convex);
         return new NetGame({ client: convex, worldId, sessionId: session, seat: seats.mine, world, snapshot, clockOffset });
       }}
-      seats={(game) => <Seats worldId={worldId} sessionId={session} playing={game.player} world={game.world} onChange={restart} />}
+      shared={(game, map) => ({
+        top: <Players worldId={worldId} sessionId={session} game={game} map={map} onChange={restart} />,
+        side: game.player !== null && <Chat worldId={worldId} sessionId={session} game={game} map={map} />,
+        bottom: game.player === null && <Take worldId={worldId} sessionId={session} game={game} />,
+      })}
     />
   );
 }

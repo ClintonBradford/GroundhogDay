@@ -30,7 +30,7 @@ The world is a deterministic tile simulation. Hundreds of groundhogs move every 
 - **Lifetime.** A daily job deletes worlds with no commands or visits for a week, finished or not.
 - **Desync detection.** Each snapshot stores a state hash. Clients follow only the hash, compare it with their own at that tick, and download the state itself on a mismatch or when they have fallen behind.
 - **Optimistic UI.** A client shows its own placement immediately. If the server rejects it, the next query update rolls it back.
-- **Presence** (cursors, who is online) lives in a separate, lightweight, non-persistent table.
+- **Presence** is who is online, and where players point. An open page tells the server that its player is here every 30 seconds, on the player's own row. The world's row, which every page follows, only changes when somebody comes or goes. Other players' cursors aren't shown.
 
 ### Conflict resolution
 
@@ -45,7 +45,7 @@ Players' actions can conflict, for example two players claiming the same region 
 5. **Input delay, with rollback as a fallback.** The server schedules each command a few ticks ahead, about 200–300 ms. A client that receives a command too late reloads its last snapshot (or a short in-memory history) and replays from there.
 6. **Feedback and prevention.**
    - A player's own pending action shows at once as a "ghost", through a Convex optimistic update. If it is rejected, the ghost disappears and the player sees why.
-   - Presence shows other players' cursors and selections.
+   - Players can point at a place for the others, and talk (RULES §8).
    - While a player drags out a path or a claim, they hold a short lease on those tiles. Other players see the tiles as reserved, so most collisions never happen.
 
 **As built (Phase 4 MVP).**
@@ -124,7 +124,7 @@ Each step is its own pull request, or a few, in this order:
    - Leaving a seat, and taking over one that was left or unused for 3 days, with its land, buildings and gem. Many worlds can't be finished without every player's gem.
    - Opening a link only watches; a button takes a seat. Full and finished worlds can be watched too.
    - Guest play stays on test deployments (`ANONYMOUS_WORLDS`): previews can't use Discord, and the browser tests need it.
-3. **See and talk to each other.** Names and colours on burrows, a list of players with their gems and who is online, the owner of any building, pings on the map, and a short chat with limits.
+3. **See and talk to each other.** Done, as described in [RULES §8](RULES.md#8-multiplayer-shape): names and colours on burrows, a list of players with their gems and who is online, the owner of any building, pings on the map, and a short chat with limits.
 4. **Teach it and end it.** A short guided start in practice, a results screen with the days taken and each player's share, and a "while you were away" summary.
 5. **Prove it holds up.** A load test with 8 players and 500+ groundhogs, the browser tests in CI, and a trial with real players on dev.
 6. **Polish and release.** Sound with a mute button, touch panning and zooming, a licence, then the tag `v1.0.0`.

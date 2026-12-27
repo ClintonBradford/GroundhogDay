@@ -26,6 +26,12 @@ function server(log: Scheduled[]) {
     tickOnArrival: 0,
     offline: false,
     rules: SIM_RULES,
+    people: [{ name: 'Ann', online: true, seenAt: START }],
+    /** How many queries are followed, besides the commands. */
+    listeners: () => listeners.size,
+    /** Queries that fail for now. */
+    failing: new Set<string>(),
+    pings: [] as Array<{ seat: number; x: number; y: number; at: number }>,
     /** Tell clients about a snapshot. */
     announce: (snap: ReturnType<typeof snapshotAt>) => {
       s.latest = snap;
@@ -48,9 +54,15 @@ function server(log: Scheduled[]) {
     watchQuery: (ref: FunctionReference<'query'>, args: never) => {
       const name = getFunctionName(ref);
       return {
-        localQueryResult: () => (name === 'commands:after' ? read(args) : { tick: s.latest.tick, hash: s.latest.hash, rules: s.rules }),
+        localQueryResult: () => {
+          if (s.failing.has(name)) throw new Error('timed out');
+          if (name === 'commands:after') return read(args);
+          if (name === 'snapshots:latestHash') return { tick: s.latest.tick, hash: s.latest.hash, rules: s.rules };
+          if (name === 'chat:pings') return s.pings;
+          return { seats: s.people };
+        },
         onUpdate: (cb: () => void) => {
-          if (name === 'snapshots:latestHash') listeners.add(cb);
+          if (name !== 'commands:after') listeners.add(cb);
           return () => listeners.delete(cb);
         },
       };
@@ -89,7 +101,7 @@ describe('NetGame and server snapshots', () => {
       await frame(day * DAY + 21);
     }
     expect(s.downloads).toBe(0);
-    expect(game.status).toBe('Test · seat 1');
+    expect([game.status, game.resyncs, game.rollbacks]).toEqual([null, 0, 0]);
     expect(stateHash(game.world)).toBe(snapshotAt(3 * DAY + 21).hash);
   });
 
@@ -102,7 +114,7 @@ describe('NetGame and server snapshots', () => {
     await frame(2 * DAY + 21);
     await frame(2 * DAY + 22);
     expect(s.downloads).toBe(1);
-    expect(game.status).toContain('1 resync');
+    expect(game.resyncs).toBe(1);
     expect(stateHash(game.world)).toBe(snapshotAt(2 * DAY + 22).hash);
   });
 
@@ -112,7 +124,7 @@ describe('NetGame and server snapshots', () => {
     for (let day = 1; day <= 5; day++) s.announce(snapshotAt(day * DAY));
     expect(s.downloads).toBe(0);
     await frame(5 * DAY + 20);
-    expect(game.status).toContain('1 resync');
+    expect(game.resyncs).toBe(1);
     // It waited for the snapshot instead of simulating the days between.
     expect(s.tickOnArrival).toBe(20);
     await frame(5 * DAY + 21);
@@ -134,7 +146,7 @@ describe('NetGame and server snapshots', () => {
     s.rules = SIM_RULES;
     s.announce(snapshotAt(DAY));
     await frame(DAY + 22);
-    expect(game.status).toBe('Test · seat 1');
+    expect([game.status, game.resyncs, game.rollbacks]).toEqual([null, 0, 0]);
   });
 
   it('says so and carries on when the snapshot cannot be had', async () => {
@@ -147,6 +159,55 @@ describe('NetGame and server snapshots', () => {
     await frame(3 * DAY + 21);
     expect(game.world.tick).toBe(3 * DAY + 21);
     expect(s.downloads).toBe(1);
+  });
+});
+
+describe('the other players', () => {
+  it('are known, and what they pointed at a while ago is over', async () => {
+    const { s, game, frame } = server([]);
+    s.pings = [
+      { seat: 0, x: 1, y: 2, at: START },
+      { seat: 1, x: 3, y: 4, at: START + 5000 },
+    ];
+    s.announce(s.latest);
+    await frame(1);
+    expect(game.people).toMatchObject([{ name: 'Ann', online: true }]);
+    expect(game.pings.map((p) => p.seat)).toEqual([0, 1]);
+    vi.setSystemTime(START + 9000);
+    expect(game.pings.map((p) => p.seat)).toEqual([1]);
+    vi.setSystemTime(START + 14_000);
+    expect(game.pings).toEqual([]);
+  });
+});
+
+describe('a query that fails', () => {
+  it('leaves what is known, and is asked again', async () => {
+    const { s, game, frame } = server([]);
+    await frame(1);
+    s.failing.add('seats:of');
+    s.announce(s.latest);
+    expect(game.people).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    s.failing.clear();
+    s.people.push({ name: 'Bob', online: false, seenAt: START });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(game.people).toMatchObject([{ name: 'Ann' }, { name: 'Bob' }]);
+    // Followed again from then on, and only once.
+    s.people = [];
+    s.announce(s.latest);
+    expect(game.people).toEqual([]);
+    expect(s.listeners()).toBe(3);
+    game.destroy();
+    expect(s.listeners()).toBe(0);
+  });
+
+  it('is left alone once the page has closed', async () => {
+    const { s, game } = server([]);
+    s.failing.add('seats:of');
+    s.announce(s.latest);
+    game.destroy();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(s.listeners()).toBe(0);
   });
 });
 

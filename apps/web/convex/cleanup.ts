@@ -1,6 +1,6 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import type { Doc, Id } from './_generated/dataModel';
+import type { Doc } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { WORLD_TTL_MS } from './game';
 import { deleteSnapshot } from './snapshots';
@@ -20,7 +20,7 @@ export const reap = internalMutation({
     const cutoff = Date.now() - (ttlMs ?? WORLD_TTL_MS);
     if (only) {
       const world = await ctx.db.get('worlds', only);
-      if (world && (await lastActivity(ctx, world)) <= cutoff) await deleteWorld(ctx, only);
+      if (world && (await lastActivity(ctx, world)) <= cutoff) await deleteWorld(ctx, world);
       return;
     }
     // Worlds from before lastActiveAt existed have none; they are judged by their newest command.
@@ -35,7 +35,7 @@ export const reap = internalMutation({
     for (const world of [...legacy, ...stale]) {
       const last = await lastActivity(ctx, world);
       if (last > cutoff) await ctx.db.patch('worlds', world._id, { lastActiveAt: last });
-      else await deleteWorld(ctx, world._id);
+      else await deleteWorld(ctx, world);
     }
     if (legacy.length >= REAP_BATCH || stale.length >= REAP_BATCH) await ctx.scheduler.runAfter(0, internal.cleanup.reap, { ttlMs });
   },
@@ -51,9 +51,11 @@ async function lastActivity(ctx: MutationCtx, world: Doc<'worlds'>) {
   return Math.max(world.lastActiveAt ?? world._creationTime, newest?._creationTime ?? 0);
 }
 
-/** Remove the world at once (its page then says it is gone), and its commands, snapshots and seats in batches. */
-async function deleteWorld(ctx: MutationCtx, worldId: Id<'worlds'>) {
+/** Remove the world at once (its page then says it is gone) with what was said in it, and its commands, snapshots and seats in batches. */
+async function deleteWorld(ctx: MutationCtx, world: Doc<'worlds'>) {
+  const worldId = world._id;
   await ctx.db.delete('worlds', worldId);
+  if (world.chatId) await ctx.db.delete('chats', world.chatId);
   await ctx.scheduler.runAfter(0, internal.cleanup.deleteWorldData, { worldId });
 }
 
@@ -79,5 +81,10 @@ export const deleteWorldData = internalMutation({
       .withIndex('by_world', (q) => q.eq('worldId', worldId))
       .collect();
     for (const p of players) await ctx.db.delete('players', p._id);
+    const pings = await ctx.db
+      .query('pings')
+      .withIndex('by_world', (q) => q.eq('worldId', worldId))
+      .collect();
+    for (const p of pings) await ctx.db.delete('pings', p._id);
   },
 });

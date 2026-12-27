@@ -1,9 +1,10 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
+import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
-import { env, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
+import { env, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { ACTIVITY_RESOLUTION_MS, completeAt, MAX_SEATS } from './game';
-import { MAX_SESSION_ID, UNUSED_SEAT_MS } from './limits';
+import { AWAY_AFTER_MS, MAX_SESSION_ID, UNUSED_SEAT_MS } from './limits';
 
 /** Whether people may play without signing in. Only test deployments allow it, where Discord may not work. */
 export const guestsAllowed = () => env.ANONYMOUS_WORLDS === 'allow';
@@ -118,15 +119,54 @@ export const leave = mutation({
   },
 });
 
-/** Record that the caller has the world open: watching keeps it from being cleared, and playing keeps their seat too. */
+/**
+ * Record that the caller has the world open: watching keeps it from being cleared, and playing keeps their seat too
+ * and shows them as online. A player's page says so every HERE_EVERY_MS. The world's row, which everybody's page
+ * follows, is only written when they come and, by `away`, when they go.
+ */
 export const visit = mutation({
   args: { worldId: v.id('worlds'), sessionId: v.string() },
   handler: async (ctx, { worldId, sessionId }) => {
     const world = await ctx.db.get('worlds', worldId);
     if (!world) return;
     const { player } = await callerIn(ctx, worldId, sessionId);
-    const changes = seen(world, await rosterOf(ctx, world), player?.seat ?? null, Date.now());
+    const now = Date.now();
+    const roster = await rosterOf(ctx, world);
+    const changes = seen(world, roster, player?.seat ?? null, now);
+    if (player) {
+      if (roster.some((s) => s.seat === player.seat && !s.online)) changes.roster = roster.map((s) => (s.seat === player.seat ? { ...s, seenAt: now, online: true } : s));
+      // One check is pending at a time. One long overdue has failed.
+      const check = player.awayDue === undefined || now > player.awayDue + AWAY_AFTER_MS;
+      await ctx.db.patch('players', player._id, { hereAt: now, ...(check && { awayDue: await checkLater(ctx, player, now + AWAY_AFTER_MS) }) });
+    }
     if (Object.keys(changes).length) await ctx.db.patch('worlds', worldId, changes);
+  },
+});
+
+async function checkLater(ctx: MutationCtx, { worldId, seat }: Doc<'players'>, at: number) {
+  await ctx.scheduler.runAt(at, internal.seats.away, { worldId, seat });
+  return at;
+}
+
+/** Show a player as away once their page has been silent for AWAY_AFTER_MS, and until then look again later. */
+export const away = internalMutation({
+  args: { worldId: v.id('worlds'), seat: v.number() },
+  handler: async (ctx, { worldId, seat }) => {
+    const world = await ctx.db.get('worlds', worldId);
+    const player = await ctx.db
+      .query('players')
+      .withIndex('by_world', (q) => q.eq('worldId', worldId).eq('seat', seat))
+      .unique();
+    if (!world || !player) return;
+    const roster = await rosterOf(ctx, world);
+    const online = roster.some((s) => s.seat === seat && s.online);
+    const hereAt = player.hereAt ?? 0;
+    if (online && hereAt + AWAY_AFTER_MS > Date.now()) {
+      await ctx.db.patch('players', player._id, { awayDue: await checkLater(ctx, player, hereAt + AWAY_AFTER_MS) });
+      return;
+    }
+    await ctx.db.patch('players', player._id, { awayDue: undefined });
+    if (online) await ctx.db.patch('worlds', worldId, { roster: roster.map((s) => (s.seat === seat ? { ...s, online: undefined, seenAt: Math.max(s.seenAt, hereAt) } : s)) });
   },
 });
 
@@ -145,13 +185,15 @@ export const of = query({
       mine: player?.seat ?? null,
       /** A seat taken in this browser without an account, which signing in lets them keep. */
       claim: claim?.seat ?? null,
-      /** By seat: who has it and when they were last here (to the hour), or null if it is free. */
+      /** By seat: who has it, whether they are here now, and else when they last were, or null if it is free. */
       seats: world.seats.map((_, i) => {
         const s = roster.find((r) => r.seat === i);
-        return s ? { name: s.name, seenAt: s.seenAt } : null;
+        return s ? { name: s.name, seenAt: s.seenAt, online: s.online ?? false } : null;
       }),
       canSit: userId !== null || guestsAllowed(),
       completeAt: completeAt(world),
+      /** Where to read what the players say (chat.ts), for players and once there is something. */
+      chat: (player && world.chatId) ?? null,
     };
   },
 });
