@@ -92,6 +92,18 @@ afterEach(() => vi.useRealTimers());
 
 const DAY = cycleHops({ content: NEW_WORLD_CONTENT });
 
+describe('NetGame checkpoints', () => {
+  it('are kept for each of the last hops, so that a late command replays only a few, and then every 16', async () => {
+    const { game, frame } = server([path(5, 11)]);
+    const kept = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((tick) => game.hashAt(tick) !== null);
+    await frame(40);
+    expect(kept(33, 40)).toEqual([33, 34, 35, 36, 37, 38, 39, 40]);
+    await frame(50);
+    expect(kept(1, 34)).toEqual([16, 32]);
+    expect(kept(35, 50)).toHaveLength(16);
+  });
+});
+
 describe('NetGame and server snapshots', () => {
   it('downloads nothing while it agrees with the server', async () => {
     const { s, game, frame, snapshotAt } = server([path(5, 11), path(DAY + 5, 12)]);

@@ -34,7 +34,11 @@ const PING_MS = 8000;
 /** How long to wait before following a query again that failed. */
 const RETRY_MS = 3000;
 
-/** Local checkpoints for rollback: one every this many hops, and at every cycle boundary. */
+/**
+ * Local checkpoints for rollback: one at each of the last few hops, where nearly every late command belongs, and before
+ * that one every so many hops and at every cycle boundary. Replaying a hop with a command in it can take a hundred
+ * times as long as one without (it works out the day anew), so a rollback should replay as few as it can.
+ */
 const CHECKPOINT_EVERY = 16;
 const KEEP_CHECKPOINTS = 80;
 /** Most hops simulated in one frame before yielding (catching up after a background tab). */
@@ -80,6 +84,8 @@ export class NetGame implements GameSource {
   /** Sent commands not yet back in the log, shown as ghosts; `at` is their place once the server replies. */
   private submissions: Array<{ cmd: Command; at: string | null }> = [];
   private checkpoints: Checkpoint[] = [];
+  /** The tick of the snapshot this started from, to compare with when the server names it. */
+  private loadedAt = 0;
   private commands: CommandFeed;
   private stops: Array<() => void> = [];
   /** The seats and which is the caller's, or null until the server has told us. */
@@ -237,10 +243,14 @@ export class NetGame implements GameSource {
         this.saveCheckpoint();
         continue;
       }
-      const nextCheckpoint = Math.min((Math.floor(t / CHECKPOINT_EVERY) + 1) * CHECKPOINT_EVERY, (Math.floor(t / cycle) + 1) * cycle);
+      const nextCheckpoint = target - t <= CHECKPOINT_EVERY ? t + 1 : Math.min((Math.floor(t / CHECKPOINT_EVERY) + 1) * CHECKPOINT_EVERY, (Math.floor(t / cycle) + 1) * cycle);
       advance(this.world, this.log, Math.min(target, nextCheckpoint));
-      if (this.world.tick % CHECKPOINT_EVERY === 0 || this.world.tick % cycle === 0) this.saveCheckpoint();
+      this.saveCheckpoint();
     }
+  }
+
+  private keepsCheckpoint(tick: number) {
+    return tick === this.loadedAt || tick > this.world.tick - CHECKPOINT_EVERY || tick % CHECKPOINT_EVERY === 0 || tick % cycleLength(this.world) === 0;
   }
 
   private nextCommandTick(from: number) {
@@ -251,6 +261,7 @@ export class NetGame implements GameSource {
   private saveCheckpoint() {
     const tick = this.world.tick;
     if (this.checkpoints.at(-1)?.tick === tick) return;
+    this.checkpoints = this.checkpoints.filter((c) => this.keepsCheckpoint(c.tick));
     this.checkpoints.push({ tick, snap: toSnapshot(this.world) });
     if (this.checkpoints.length > KEEP_CHECKPOINTS) this.checkpoints.shift();
   }
@@ -350,7 +361,9 @@ export class NetGame implements GameSource {
   }
 
   private load(data: string) {
-    return fromSnapshot(this.content, unpackSnapshot(this.content, data));
+    const w = fromSnapshot(this.content, unpackSnapshot(this.content, data));
+    this.loadedAt = w.tick;
+    return w;
   }
 
   private restart(snap: { tick: number; data: string }) {
