@@ -1120,6 +1120,14 @@ button.money.pinned {
     flex: none;
   }
 
+  .hud-top .sky {
+    flex: 0 0 11em;
+  }
+
+  .hud-top .money-wrap {
+    flex: 0 0 18em;
+  }
+
   .sky svg,
   .help {
     display: none;
