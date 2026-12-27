@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { isMovable, type Dir } from '@groundhog/sim';
 import type { Renderer } from '#/game/renderer.ts';
 import { DemolishHistory } from '#/game/history.ts';
@@ -16,20 +16,24 @@ export interface MapControls {
   /** Whether the next click on the map points at a place for the other players. */
   pointing: boolean;
   setPointing: (on: boolean) => void;
+  /** Mark tiles as where to build. */
+  setHints: (tiles: ReadonlyArray<readonly [x: number, y: number]>) => void;
+  /** Turn what is built next. */
+  setFacing: (rot: Dir) => void;
 }
 
-/** What a shared world adds to the interface. */
-export interface Shared {
+/** What a shared world, or the guide in practice, adds to the interface. */
+export interface Extras {
   /** In the top bar. */
-  top: ReactNode;
+  top?: ReactNode;
   /** Over the left of the map. */
   side: ReactNode;
   /** In place of the tools, for somebody who only watches. */
-  bottom: ReactNode;
+  bottom?: ReactNode;
 }
 
 /** The playable game: a Pixi canvas with a React HUD over it. Client-only. */
-export function Game<G extends GameSource>({ load, shared }: { load: () => Promise<G>; shared?: (game: G, map: MapControls) => Shared }) {
+export function Game<G extends GameSource>({ load, extras }: { load: () => Promise<G>; extras?: (game: G, map: MapControls) => Extras }) {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<Renderer | null>(null);
   const [game, setGame] = useState<G | null>(null);
@@ -134,6 +138,9 @@ export function Game<G extends GameSource>({ load, shared }: { load: () => Promi
   };
 
   const lookAt = (x: number, y: number) => renderer.current?.lookAt(x, y);
+  const setHints = useCallback<MapControls['setHints']>((tiles) => {
+    if (renderer.current) renderer.current.hints = tiles;
+  }, []);
 
   return (
     <div className="game">
@@ -142,7 +149,7 @@ export function Game<G extends GameSource>({ load, shared }: { load: () => Promi
         <Hud game={game} history={history} used={used} onTool={(t) => {
             setPointing(false);
             setUsed((all) => use(all, t));
-          }} rot={rot} onRotate={setRot} selected={selected} onSelect={select} hover={hover} shared={shared?.(game, { lookAt, pointing, setPointing })} />
+          }} rot={rot} onRotate={setRot} selected={selected} onSelect={select} hover={hover} extras={extras?.(game, { lookAt, pointing, setPointing, setHints, setFacing: setRot })} />
       ) : (
         <div className="loading">{error ? `Couldn't start: ${error}` : 'Waking the groundhogs…'}</div>
       )}

@@ -887,12 +887,29 @@ button.who .muted {
   width: 100%;
 }
 
-.chat header {
+.guide {
+  width: 100%;
+}
+
+.guide p {
+  margin: 8px 0;
+}
+
+.guide footer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.chat header,
+.guide header {
   display: flex;
   justify-content: space-between;
 }
 
-.chat header button {
+.chat header button,
+.guide header button {
   border: none;
   background: none;
 }

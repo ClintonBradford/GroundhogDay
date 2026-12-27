@@ -37,6 +37,8 @@ Feel: a cozy, readable clockwork machine. Nobody steers individual creatures; yo
 - **[D] Days are independent.** Each dawn clears everything except what is built: walkers, workshop slots and products, and carried goods all go, and nodes restock. A day depends only on the built layout (buildings, roads and territory). Movement has no randomness, so a day with no new commands plays out exactly like the previous one, and like the reconciled day.
   - Only running totals carry over: money. Altars start again each dawn too (§7).
 
+- **[D] Practice** is a private world for one player, whose clock can be paused or sped up. It starts with 50,000 instead of 20,000, enough to try one of everything the guide shows.
+
 ## 3. Walkers (groundhogs and trains)
 
 - **Route rule [W]:** at each step, go straight ahead. If there is no path ahead, turn right. If right is blocked, turn left.

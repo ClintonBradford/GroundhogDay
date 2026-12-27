@@ -31,6 +31,8 @@ export class Renderer {
   /** Where demolitions are recorded for undo; set by the owner. */
   history: DemolishHistory | null = null;
   rot: Dir = 1;
+  /** Tiles marked as where to build. */
+  hints: ReadonlyArray<readonly [x: number, y: number]> = [];
   /** The next click points at a tile for the other players, whatever tool is in hand. */
   pointing = false;
   selected: number | null = null;
@@ -424,9 +426,10 @@ export class Renderer {
     return g.poly(rect(x - by, y - by, ww + by * 2, hh + by * 2, 0.14 + Math.max(0, by)).pts.flatMap(([u, v]) => { const p = vertex(u, v); return [p.x, p.y]; }));
   }
 
-  /** What lies on the ground under everything: a ring around the selected thing, and the tile under the pointer. */
+  /** What lies on the ground under everything: where to build, a ring around the selected thing, and the tile under the pointer. */
   private drawMarks(w: World) {
     const g = this.marks.g.clear();
+    for (const [x, y] of this.hints) this.outline(g, x, y, 1, 1, -0.1).fill({ color: colours.selected, alpha: 0.65 }).stroke({ width: 2.4, color: INK, alpha: 0.7 });
     const e = this.selected === null ? undefined : w.entities[this.selected];
     if (e) {
       this.outline(g, e.x, e.y, e.w, e.h, 0.12).stroke({ width: 7.4, color: INK });

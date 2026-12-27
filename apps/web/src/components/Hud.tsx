@@ -8,7 +8,7 @@ import { statueSprite } from '#/game/art/buildings.ts';
 import { altarState } from '#/game/scene.ts';
 import { drawersOf, openWith, placeIn, type Tool } from '#/game/tools.ts';
 import { Burrowpedia, Inputs } from './Burrowpedia.tsx';
-import type { Shared } from './Game.tsx';
+import type { Extras } from './Game.tsx';
 import { ToolIcon } from './Icons.tsx';
 import { GoodIcon, Nut, Picture } from './Picture.tsx';
 import { Swatch } from './Swatch.tsx';
@@ -35,11 +35,11 @@ interface Props {
   onSelect: (id: number | null) => void;
   /** Entity under the pointer, with screen position, for tooltips. */
   hover: { id: number; x: number; y: number } | null;
-  /** The other players, in a shared world. */
-  shared?: Shared;
+  /** The other players, in a shared world, or the guide in practice. */
+  extras?: Extras;
 }
 
-export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSelect, hover, shared }: Props) {
+export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSelect, hover, extras }: Props) {
   useSyncExternalStore(game.subscribe, game.getVersion, () => 0);
   useSyncExternalStore(history.subscribe, history.getVersion, () => 0);
   /** The open book: to read, or to choose a recipe for a workshop from. */
@@ -87,7 +87,7 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
           </div>
         )}
         <Altars w={w} />
-        {shared?.top}
+        {extras?.top}
         {game.status && (
           <div className="panel status" role="status">
             {game.status}
@@ -98,7 +98,7 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
         </button>
       </div>
 
-      {shared && <div className="hud-side">{shared.side}</div>}
+      {extras && <div className="hud-side">{extras.side}</div>}
 
       {selected !== null && w.entities[selected] && <Inspector game={game} history={history} id={selected} onClose={() => onSelect(null)} onChoose={() => setBook({ workshop: selected })} />}
 
@@ -124,7 +124,7 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
         <div className="help muted">
           Right-drag to pan · scroll to zoom{player !== null && ' · drag your buildings to move them · R rotates'}{game.canChangeSpeed ? ' · Space pauses' : ''}
         </div>
-        {player !== null ? <Toolbar game={game} player={player} history={history} used={used} onTool={onTool} rot={rot} onRotate={onRotate} /> : shared?.bottom}
+        {player !== null ? <Toolbar game={game} player={player} history={history} used={used} onTool={onTool} rot={rot} onRotate={onRotate} /> : extras?.bottom}
       </div>
       {hover && w.entities[hover.id]?.kind === 'node' && <NodeTip w={w} e={w.entities[hover.id]!} x={hover.x} y={hover.y} />}
       {book && <Burrowpedia key={book.workshop} game={game} workshop={book.workshop} onClose={() => setBook(null)} />}
