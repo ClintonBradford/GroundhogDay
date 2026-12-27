@@ -25,6 +25,7 @@ pnpm layout packages/layouts/wins/4-seats.json  # what a layout makes, costs and
 pnpm smoke        # practice-mode browser test (needs pnpm dev running)
 pnpm load         # eight players in a big world, about a minute (needs pnpm dev running)
 pnpm smoke:guide  # the guided start in a browser (needs pnpm dev running)
+pnpm smoke:touch  # the map by touch in a browser (needs pnpm dev running)
 pnpm smoke:trains # trains and cranes in a browser (needs pnpm dev running)
 pnpm smoke:mp     # two-player browser test, about 3 minutes (needs pnpm dev running)
 ```

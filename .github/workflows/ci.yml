@@ -127,6 +127,8 @@ jobs:
       - run: pnpm smoke 'http://localhost:3000/practice?seed=7' "$RUNNER_TEMP/screenshots"
       - run: pnpm smoke:guide http://localhost:3000 "$RUNNER_TEMP/screenshots"
         if: ${{ !cancelled() }}
+      - run: pnpm smoke:touch 'http://localhost:3000/practice?seed=7' "$RUNNER_TEMP/screenshots"
+        if: ${{ !cancelled() }}
       - run: pnpm smoke:trains 'http://localhost:3000/practice?seed=7' "$RUNNER_TEMP/screenshots"
         if: ${{ !cancelled() }}
       - run: pnpm smoke:mp http://localhost:3000 "$RUNNER_TEMP/screenshots"

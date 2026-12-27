@@ -177,6 +177,21 @@ body {
   }
 }
 
+/* The help is about the pointer there is. */
+.for-touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .for-mouse {
+    display: none;
+  }
+
+  .for-touch {
+    display: inline;
+  }
+}
+
 /* Overlays that only show information let clicks and drags through to the map. */
 .help,
 .toasts,
@@ -1087,4 +1102,70 @@ button.money.pinned {
   z-index: 10;
   padding: 8px 14px;
   max-width: 300px;
+}
+
+/* Phones: the bars scroll sideways, and what lies over the map keeps clear of them. */
+@media (max-width: 1000px), (max-height: 560px) {
+  .hud-top {
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: 8px 8px 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    font-size: 0.8em;
+  }
+
+  .hud-top > * {
+    flex: none;
+  }
+
+  .sky svg,
+  .help {
+    display: none;
+  }
+
+  .hud-bottom {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    justify-items: safe center;
+  }
+
+  .hud-bottom .panel {
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 4px 8px;
+    font-size: 0.8em;
+  }
+
+  .hud-tools label.tool {
+    flex: none;
+    min-width: 76px;
+    padding: 2px 4px;
+  }
+
+  .hud-side,
+  .inspector {
+    top: 72px;
+    left: 8px;
+    max-height: calc(100dvh - 176px);
+    overflow-y: auto;
+  }
+
+  .hud-side {
+    width: 270px;
+    font-size: 0.88em;
+  }
+
+  .inspector {
+    left: auto;
+    right: 8px;
+    width: min(300px, calc(100vw - 16px));
+    font-size: 0.88em;
+  }
+
+  .banner.results {
+    max-height: calc(100% - 176px);
+  }
 }

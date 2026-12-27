@@ -13,6 +13,7 @@ import { buildScene, comingUp, Cranes, previewBuilding, Walkers, type Placed, ty
 import { KEEP_MS, Pictures, SpriteLayer } from './sprites.ts';
 import { copiesIn, TiledLayer, type View } from './tiled-layer.ts';
 import type { Tool } from './tools.ts';
+import { Touch } from './touch.ts';
 
 export interface RendererCallbacks {
   onSelect: (entityId: number | null) => void;
@@ -69,6 +70,22 @@ export class Renderer {
   private glide: { x: number; y: number; at: number } | null = null;
   private pan: { x: number; y: number } | null = null;
   private painting = false;
+  private touch = new Touch({
+    drags: (x, y) => this.worksByDragging(this.tileAt({ x, y })),
+    press: (x, y) => {
+      this.hover = this.tileAt({ x, y });
+      this.press(this.hover);
+      this.pointAt({ x, y });
+    },
+    drag: (x, y) => this.dragTo({ x, y }),
+    release: () => {
+      this.pointerUp();
+      // A finger that is gone points at nothing, so no plan is left where it was.
+      this.hover = null;
+    },
+    pan: (dx, dy) => this.camera.position.set(this.camera.x + dx, this.camera.y + dy),
+    zoom: (by, x, y) => this.zoom(by, x, y),
+  });
   /**
    * A building being dragged with the inspect tool: where on it the pointer grabbed it, its rotation
    * (R rotates while dragging), and whether it has been moved or turned yet.
@@ -115,8 +132,12 @@ export class Renderer {
     app.stage.hitArea = app.screen;
     app.stage.on('pointerdown', (e) => this.pointerDown(e));
     app.stage.on('pointermove', (e) => this.pointerMove(e));
-    app.stage.on('pointerup', () => this.pointerUp());
-    app.stage.on('pointerupoutside', () => this.pointerUp());
+    for (const type of ['pointerup', 'pointerupoutside'] as const)
+      app.stage.on(type, (e) => {
+        if (e.pointerType === 'touch') this.touch.up(e.pointerId);
+        else this.pointerUp();
+      });
+    app.canvas.addEventListener('pointercancel', (e) => this.touch.cancel(e.pointerId));
     app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     // A press on the map is a game action: don't let it start a text selection or a native drag.
     app.canvas.addEventListener('mousedown', (e) => {
@@ -156,9 +177,9 @@ export class Renderer {
 
   // ---------- input ----------
 
-  /** The tile under the pointer, wrapped onto the map. */
-  private tileAt(e: FederatedPointerEvent) {
-    const p = this.camera.toLocal(e.global);
+  /** The tile at a place on the screen, wrapped onto the map. */
+  private tileAt(at: { x: number; y: number }) {
+    const p = this.camera.toLocal(at);
     const t = toTile(p.x, p.y);
     const w = this.game.world;
     return { x: wrapX(w, Math.floor(t.x)), y: wrapY(w, Math.floor(t.y)) };
@@ -166,12 +187,28 @@ export class Renderer {
 
   private pointerDown(e: FederatedPointerEvent) {
     this.glide = null;
+    if (e.pointerType === 'touch') {
+      this.cb.onHover?.(null);
+      this.touch.down(e.pointerId, e.global.x, e.global.y);
+      return;
+    }
     if (e.button === 2 || e.button === 1) {
       this.cb.onHover?.(null);
       this.pan = { x: e.global.x, y: e.global.y };
       return;
     }
-    const t = this.tileAt(e);
+    this.press(this.tileAt(e.global));
+  }
+
+  /** Whether dragging from a tile does something with the tool in hand. By touch, only the selected building can be dragged. */
+  private worksByDragging(t: { x: number; y: number }) {
+    if (this.pointing || this.game.player === null) return false;
+    const w = this.game.world;
+    const id = w.occ[tileIndex(w, t.x, t.y)]!;
+    return this.tool.kind === 'path' || this.tool.kind === 'demolish' || (this.tool.kind === 'inspect' && id !== NONE && id === this.selected && this.movable(id));
+  }
+
+  private press(t: { x: number; y: number }) {
     if (this.pointing) {
       this.game.point(t.x, t.y);
       this.cb.onPointed?.();
@@ -185,17 +222,31 @@ export class Renderer {
   }
 
   private pointerMove(e: FederatedPointerEvent) {
+    if (e.pointerType === 'touch') {
+      this.touch.move(e.pointerId, e.global.x, e.global.y);
+      return;
+    }
     if (this.pan) {
       this.camera.x += e.global.x - this.pan.x;
       this.camera.y += e.global.y - this.pan.y;
       this.pan = { x: e.global.x, y: e.global.y };
       return;
     }
-    const t = this.tileAt(e);
-    this.hover = t;
+    this.dragTo(e.global);
+  }
+
+  /** Tell the interface what is at a place on the screen. */
+  private pointAt(at: { x: number; y: number }) {
+    const t = this.tileAt(at);
     const w = this.game.world;
     const id = w.occ[tileIndex(w, t.x, t.y)]!;
-    this.cb.onHover?.(id === NONE || this.moving ? null : { id, x: e.global.x, y: e.global.y });
+    this.cb.onHover?.(id === NONE || this.moving ? null : { id, x: at.x, y: at.y });
+  }
+
+  private dragTo(at: { x: number; y: number }) {
+    const t = this.tileAt(at);
+    this.hover = t;
+    this.pointAt(at);
     if (this.moving && (t.x !== this.moving.startX || t.y !== this.moving.startY)) this.moving.changed = true;
     if (this.painting) this.apply(t.x, t.y);
   }
@@ -210,10 +261,13 @@ export class Renderer {
   private wheel(e: WheelEvent) {
     e.preventDefault();
     this.glide = null;
-    const scale = Math.min(2.5, Math.max(0.35, this.camera.scale.x * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
     const rect = this.app.canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
-    const sy = e.clientY - rect.top;
+    this.zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - rect.left, e.clientY - rect.top);
+  }
+
+  /** Make the map `by` times as big, leaving what is at (sx, sy) on the screen where it is. */
+  private zoom(by: number, sx: number, sy: number) {
+    const scale = Math.min(2.5, Math.max(0.35, this.camera.scale.x * by));
     const before = { x: (sx - this.camera.x) / this.camera.scale.x, y: (sy - this.camera.y) / this.camera.scale.y };
     this.camera.scale.set(scale);
     this.camera.position.set(sx - before.x * scale, sy - before.y * scale);
