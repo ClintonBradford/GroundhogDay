@@ -11,6 +11,16 @@ const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(String(e)));
 
+// Count the notes played: a test can't hear them.
+await page.addInitScript(() => {
+  window.__notes = 0;
+  window.OscillatorNode = class extends OscillatorNode {
+    start(when) {
+      window.__notes++;
+      super.start(when);
+    }
+  };
+});
 await page.goto(url);
 await page.waitForSelector('canvas');
 await page.waitForSelector('text=Burrowpedia');
@@ -225,6 +235,20 @@ await page.screenshot({ path: `${out}/4g-workshop.png` });
 // One player alone can make 50 or more of the 130 goods, but none that takes more gems than one.
 const recipeOk = inWindow && offered > 50 && offered < 130 && matches.length === 1 && recipe.set === 'bedroll' && /Bedroll/.test(recipe.shown) && (await page.locator('.pedia').count()) === 0;
 
+// Building could be heard. With the sound off, nothing can, and a reload would remember that.
+const notes = () => page.evaluate(() => window.__notes);
+const sound = { played: await notes() };
+await page.keyboard.press('m');
+sound.off = await page.evaluate(() => localStorage.getItem('groundhog.muted') !== null);
+await page.keyboard.press('2');
+await click(24, 28);
+await page.waitForTimeout(700);
+sound.silent = (await notes()) === sound.played;
+await page.getByRole('button', { name: 'Sound' }).click();
+await page.keyboard.press('1');
+sound.on = (await notes()) > sound.played;
+const soundOk = sound.played > 10 && sound.off && sound.silent && sound.on;
+
 // Inspect the burrow and open the Burrowpedia.
 await click(24, 24);
 await page.waitForTimeout(300);
@@ -242,6 +266,6 @@ await page.keyboard.press('Escape');
 const book = { mayDay, turned, shut: (await page.locator('.pedia').count()) === 0 };
 const bookOk = /8 different gems|digs up/.test(mayDay) && /Marching Band/.test(turned) && book.shut;
 
-console.log(JSON.stringify({ money, incomeFlows, overlay, move, nodeTip, breakdown, toolPrices, altar, altarMelted, offerings, demolish, recipe, inspector, book, errors }, null, 2));
-if (!incomeFlows || !overlayOk || !moveOk || !nodeTipOk || !breakdownOk || !altarMelted || !demolishOk || !recipeOk || !bookOk || errors.length) process.exitCode = 1;
+console.log(JSON.stringify({ money, incomeFlows, overlay, move, nodeTip, breakdown, toolPrices, altar, altarMelted, offerings, demolish, recipe, inspector, book, sound, errors }, null, 2));
+if (!incomeFlows || !overlayOk || !moveOk || !nodeTipOk || !breakdownOk || !altarMelted || !demolishOk || !recipeOk || !bookOk || !soundOk || errors.length) process.exitCode = 1;
 await browser.close();

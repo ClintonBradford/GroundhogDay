@@ -12,6 +12,7 @@ import type { Extras } from './Game.tsx';
 import { ToolIcon } from './Icons.tsx';
 import { GoodIcon, Nut, Picture } from './Picture.tsx';
 import { Results } from './Results.tsx';
+import { SoundButton } from './SoundButton.tsx';
 import { Swatch } from './Swatch.tsx';
 
 const BOOK = [{ art: bookSprite, x: 0, y: 0 }];
@@ -94,6 +95,7 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
             {game.status}
           </div>
         )}
+        <SoundButton game={game} />
         <button className="panel open-pedia" onClick={() => setBook({ workshop: null })}>
           <Picture parts={BOOK} width={36} height={28} /> Burrowpedia
         </button>
