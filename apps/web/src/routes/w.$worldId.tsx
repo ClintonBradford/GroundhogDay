@@ -39,7 +39,7 @@ function SharedWorld() {
         const clockOffset = await measureClockOffset(convex);
         return new NetGame({ client: convex, worldId, sessionId: session, seat: seats.mine, world, snapshot, clockOffset });
       }}
-      shared={(game, map) => ({
+      extras={(game, map) => ({
         top: <Players worldId={worldId} sessionId={session} game={game} map={map} onChange={restart} />,
         side: game.player !== null && <Chat worldId={worldId} sessionId={session} game={game} map={map} />,
         bottom: game.player === null && <Take worldId={worldId} sessionId={session} game={game} />,

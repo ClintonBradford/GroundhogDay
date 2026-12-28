@@ -9,6 +9,9 @@ const CYCLE_MS = 100_000;
 /** One altar 18 tiles north of the burrow: two maypoles' worth of melting away. */
 const LAYOUT = { width: 48, height: 48, players: [{ x: 24, y: 24 }], altars: [{ def: 'frost_altar', x: 24, y: 6 }] };
 
+/** Practice is for trying things out, so it starts with more than a real world does. */
+const MONEY = 50_000;
+
 /**
  * Single-player practice game: owns a World, steps it on a local clock (which can be paused or sped up)
  * and records every command in a log, exactly as a multiplayer client replays the server's log.
@@ -35,9 +38,10 @@ export class LocalGame implements GameSource {
   private lastFrameAt: number | null = null;
   private listeners = new Set<() => void>();
 
-  constructor(seed: number = Date.now() % 100000) {
+  constructor(readonly seed: number = Date.now() % 100000) {
     this.content = contentOf({ content: NEW_WORLD_CONTENT });
     this.world = createWorld({ content: this.content, ...LAYOUT, seed });
+    this.world.players[this.player]!.money = MONEY;
     this.hopMs = CYCLE_MS / cycleLength(this.world);
   }
 

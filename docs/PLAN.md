@@ -98,13 +98,14 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   - `packages/sim` and `packages/content`: unit tests, including wrap-around movement, crafting, placement and determinism.
   - `apps/web/test/convex`: the Convex functions, run by `convex-test` with the real Convex Auth component.
   - `pnpm smoke`: practice in Edge.
+  - `pnpm smoke:guide`: the guided start in Edge, followed step by step.
   - `pnpm smoke:trains`: a railway and a crane in Edge.
   - `pnpm smoke:mp`: two browsers share a world, agree on state hashes, and match the server's snapshot after a reload.
 - Next: the [road to v1.0](#road-to-v10).
 - Waiting on decisions: the open questions in `docs/RULES.md` §9.
 - **Dev setup:**
   - Node is pinned per-project through `devEngines`, so nothing is installed globally. Run everything through `pnpm`.
-  - `pnpm dev` starts the local Convex backend and Vite together at http://localhost:3000. `pnpm test`, `pnpm typecheck`, `pnpm smoke`, `pnpm smoke:trains` and `pnpm smoke:mp` (with `pnpm dev` running) do what they say.
+  - `pnpm dev` starts the local Convex backend and Vite together at http://localhost:3000. `pnpm test`, `pnpm typecheck`, `pnpm smoke`, `pnpm smoke:guide`, `pnpm smoke:trains` and `pnpm smoke:mp` (with `pnpm dev` running) do what they say.
 
 ## Road to v1.0
 
@@ -125,7 +126,9 @@ Each step is its own pull request, or a few, in this order:
    - Opening a link only watches; a button takes a seat. Full and finished worlds can be watched too.
    - Guest play stays on test deployments (`ANONYMOUS_WORLDS`): previews can't use Discord, and the browser tests need it.
 3. **See and talk to each other.** Done, as described in [RULES §8](RULES.md#8-multiplayer-shape): names and colours on burrows, a list of players with their gems and who is online, the owner of any building, pings on the map, and a short chat with limits.
-4. **Teach it and end it.** A short guided start in practice, a results screen with the days taken and each player's share, and a "while you were away" summary.
+4. **Teach it and end it.**
+   - A short guided start in practice. Done: the first visit to practice plays on a map of its own (`apps/web/src/game/guide.ts`), where the steps are marked on the ground.
+   - A results screen with the days taken and each player's share, and a "while you were away" summary.
 5. **Prove it holds up.** A load test with 8 players and 500+ groundhogs, the browser tests in CI, and a trial with real players on dev.
 6. **Polish and release.** Sound with a mute button, touch panning and zooming, a licence, then the tag `v1.0.0`.
 

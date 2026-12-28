@@ -60,7 +60,7 @@ function Lobby() {
 
       <section className="panel">
         <h2>Practice</h2>
-        <p>A private world to try things out, with pause and fast-forward.</p>
+        <p>A private world to try things out, with pause and fast-forward. New here? It starts with a short guide.</p>
         <Link to="/practice" className="button">
           Start practising
         </Link>
