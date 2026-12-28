@@ -21,6 +21,9 @@ export class LocalGame implements GameSource {
   readonly player = 0;
   readonly canChangeSpeed = true;
   readonly status = null;
+  readonly name = null;
+  readonly people = null;
+  readonly pings = [];
   /** 0 pauses; 1 is real time. */
   speed = 1;
   /** Commands waiting for the next hop, shown as ghosts until then. */
@@ -47,6 +50,8 @@ export class LocalGame implements GameSource {
     this.pending.push(cmd);
     this.emit();
   }
+
+  point() {}
 
   update(now: number) {
     if (this.lastFrameAt === null) {

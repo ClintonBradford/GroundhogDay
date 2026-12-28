@@ -2,7 +2,8 @@ import { Application, Container, Graphics, type FederatedPointerEvent } from 'pi
 import { builtAt, craneSides, DX, DY, footprint, isDaytime, isMovable, NONE, phaseOf, tileIndex, wrapX, wrapY, type Command, type Dir, type World } from '@groundhog/sim';
 import { mix } from './art/brush.ts';
 import { rect } from './art/shapes.ts';
-import { toTile, vertex } from './iso.ts';
+import { centre, toTile, vertex } from './iso.ts';
+import { Labels, type Label } from './labels.ts';
 import { drawPathTile, Ground } from './ground.ts';
 import type { DemolishHistory } from './history.ts';
 import type { GameSource } from './source.ts';
@@ -17,7 +18,12 @@ export interface RendererCallbacks {
   onSelect: (entityId: number | null) => void;
   /** The entity under the pointer and the pointer's screen position, or null when over nothing. */
   onHover?: (hover: { id: number; x: number; y: number } | null) => void;
+  /** A tile was pointed at, which ends `pointing`. */
+  onPointed?: () => void;
 }
+
+/** How far above the middle of a burrow its name goes, clear of the flag. */
+const BURROW_TOP = 112;
 
 /** Draws the world with Pixi and turns pointer input into commands for the current tool. */
 export class Renderer {
@@ -25,6 +31,8 @@ export class Renderer {
   /** Where demolitions are recorded for undo; set by the owner. */
   history: DemolishHistory | null = null;
   rot: Dir = 1;
+  /** The next click points at a tile for the other players, whatever tool is in hand. */
+  pointing = false;
   selected: number | null = null;
 
   private camera = new Container();
@@ -55,6 +63,8 @@ export class Renderer {
   private drawnVersion = -1;
   /** The last tile of road planned, and how it would join up. */
   private planned: { key: string; w: World; ways: number } | null = null;
+  /** How far the camera still has to go, in screen pixels (`lookAt`). */
+  private glide: { x: number; y: number; at: number } | null = null;
   private pan: { x: number; y: number } | null = null;
   private painting = false;
   /**
@@ -69,6 +79,7 @@ export class Renderer {
     private app: Application,
     private game: GameSource,
     private cb: RendererCallbacks,
+    private labels: Labels,
   ) {
     this.ground = new Ground(game.world);
   }
@@ -77,7 +88,7 @@ export class Renderer {
     const app = new Application();
     await app.init({ resizeTo: el, background: PAPER, antialias: true, autoDensity: true, resolution: window.devicePixelRatio });
     el.appendChild(app.canvas);
-    const r = new Renderer(app, game, cb);
+    const r = new Renderer(app, game, cb, new Labels(el));
     r.setup();
     return r;
   }
@@ -125,7 +136,17 @@ export class Renderer {
     this.selected = id;
   }
 
+  /** Move the camera to a tile, by the shortest way there. */
+  lookAt(x: number, y: number) {
+    const { camera } = this;
+    const { width, height } = this.app.screen;
+    const s = camera.scale.x;
+    const to = this.nearest(this.game.world, centre(x, y));
+    this.glide = { x: width / 2 - (camera.x + to.x * s), y: height / 2 - (camera.y + to.y * s), at: performance.now() };
+  }
+
   destroy() {
+    this.labels.destroy();
     this.pictures.destroy();
     this.ground.forget();
     this.app.destroy(true, { children: true });
@@ -142,12 +163,18 @@ export class Renderer {
   }
 
   private pointerDown(e: FederatedPointerEvent) {
+    this.glide = null;
     if (e.button === 2 || e.button === 1) {
       this.cb.onHover?.(null);
       this.pan = { x: e.global.x, y: e.global.y };
       return;
     }
     const t = this.tileAt(e);
+    if (this.pointing) {
+      this.game.point(t.x, t.y);
+      this.cb.onPointed?.();
+      return;
+    }
     if (this.tool.kind === 'inspect') this.startMove(t.x, t.y);
     this.painting = this.tool.kind === 'path' || this.tool.kind === 'demolish';
     this.painted.clear();
@@ -180,6 +207,7 @@ export class Renderer {
 
   private wheel(e: WheelEvent) {
     e.preventDefault();
+    this.glide = null;
     const scale = Math.min(2.5, Math.max(0.35, this.camera.scale.x * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
     const rect = this.app.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
@@ -304,7 +332,9 @@ export class Renderer {
     const plans = this.drawPlans(w);
     this.drawMarks(w);
 
+    this.goOn(now);
     const view = this.wrapView(w);
+    this.drawLabels(w, view);
     this.ground.show(view, this.app.renderer, now);
     for (const layer of [this.marks, this.plans]) layer.layout(view);
     this.drawDusk(w, view);
@@ -322,6 +352,49 @@ export class Renderer {
       pictures.paintAhead(comingUp(w, night));
       this.lookedAhead = now;
     }
+  }
+
+  /** Glide on to where `lookAt` said. */
+  private goOn(now: number) {
+    const g = this.glide;
+    if (!g) return;
+    const part = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1 - Math.exp((g.at - now) / 90);
+    this.camera.position.set(this.camera.x + g.x * part, this.camera.y + g.y * part);
+    this.glide = part < 1 && Math.hypot(g.x, g.y) > 0.5 ? { x: g.x * (1 - part), y: g.y * (1 - part), at: now } : null;
+  }
+
+  /** The copy of a place on the map that is nearest to the middle of the screen. */
+  private nearest(w: World, p: { x: number; y: number }) {
+    const { camera, app } = this;
+    const mid = toTile((app.screen.width / 2 - camera.x) / camera.scale.x, (app.screen.height / 2 - camera.y) / camera.scale.y);
+    const t = toTile(p.x, p.y);
+    return vertex(t.x + Math.round((mid.x - t.x) / w.width) * w.width, t.y + Math.round((mid.y - t.y) / w.height) * w.height);
+  }
+
+  /** Names over the burrows, and where players point. */
+  private drawLabels(w: World, view: View) {
+    const { people, pings, player } = this.game;
+    if (!people) return;
+    const s = this.camera.scale.x;
+    const onScreen = (p: { x: number; y: number }) => ({ x: this.camera.x + p.x * s, y: this.camera.y + p.y * s });
+    const names: Label[] = [];
+    for (const e of w.entities) {
+      if (e?.kind !== 'burrow') continue;
+      const who = people[e.owner];
+      const c = vertex(e.x + e.w / 2, e.y + e.h / 2);
+      for (const copy of view.copies) names.push({ seat: e.owner, text: who ? who.name : `Seat ${e.owner + 1} · free`, here: who?.online || e.owner === player, ...onScreen({ x: c.x + copy.x, y: c.y + copy.y - BURROW_TOP }) });
+    }
+    this.labels.names(names, this.app.screen);
+    this.labels.pings(
+      pings.map((p) => ({
+        seat: p.seat,
+        text: p.seat === player ? 'You' : (people[p.seat]?.name ?? `Seat ${p.seat + 1}`),
+        here: true,
+        ...onScreen(this.nearest(w, centre(p.x, p.y))),
+        go: () => this.lookAt(p.x, p.y),
+      })),
+      this.app.screen,
+    );
   }
 
   /**
@@ -359,7 +432,7 @@ export class Renderer {
       this.outline(g, e.x, e.y, e.w, e.h, 0.12).stroke({ width: 7.4, color: INK });
       this.outline(g, e.x, e.y, e.w, e.h, 0.12).stroke({ width: 4, color: colours.selected });
     }
-    if (this.hover && !this.moving?.changed && this.tool.kind === 'inspect') this.outline(g, this.hover.x, this.hover.y, 1, 1, -0.04).stroke({ width: 2, color: INK, alpha: 0.55 });
+    if (this.hover && !this.moving?.changed && (this.pointing || this.tool.kind === 'inspect')) this.outline(g, this.hover.x, this.hover.y, 1, 1, -0.04).stroke({ width: 2, color: INK, alpha: 0.55 });
   }
 
   /** Marks the tiles of everything planned (commands on their way, and what a click would do now), and returns its buildings. */
@@ -368,7 +441,7 @@ export class Renderer {
     const plans: Placed[] = [];
     for (const cmd of this.game.pending) plans.push(...this.plan(g, w, cmd, 0.5));
     const player = this.game.player;
-    if (player === null) return plans;
+    if (player === null || this.pointing) return plans;
     const { hover: h, tool } = this;
     if (this.moving?.changed && w.entities[this.moving.id]) plans.push(...this.plan(g, w, { type: 'move', player, id: this.moving.id, ...this.moveTarget() }, 0.75));
     else if (!h) return plans;

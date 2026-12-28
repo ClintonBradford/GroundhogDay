@@ -42,7 +42,19 @@ export default defineSchema({
      * player's own row changes with every command, which would send every open lobby and page its lists again.
      * Unset on worlds where nobody has sat down since this was added (`rosterOf` in seats.ts).
      */
-    roster: v.optional(v.array(v.object({ seat: v.number(), name: v.string(), seenAt: v.number() }))),
+    roster: v.optional(
+      v.array(
+        v.object({
+          seat: v.number(),
+          name: v.string(),
+          seenAt: v.number(),
+          /** They have the world open now. Written only when that changes (`visit` and `away` in seats.ts). */
+          online: v.optional(v.boolean()),
+        }),
+      ),
+    ),
+    /** What its players have said to each other, once somebody has. Only players are told this id, and it is all it takes to read it. */
+    chatId: v.optional(v.id('chats')),
     /** Shown to everyone in the lobby. Otherwise only people given its link can find it. */
     listed: v.optional(v.boolean()),
     /** Legacy: what came before `roster`, the old shared command counter and idle flag, left on older worlds. */
@@ -69,10 +81,40 @@ export default defineSchema({
     /** What was left of its command allowance at `tokensAt` (limits.ts); unset until they first use it. */
     tokens: v.optional(v.number()),
     tokensAt: v.optional(v.number()),
+    /** The same for messages and pings (`speak` in limits.ts). */
+    words: v.optional(v.number()),
+    wordsAt: v.optional(v.number()),
+    /** When their page last said that it is open, and when the one pending check on that runs (seats.ts). */
+    hereAt: v.optional(v.number()),
+    awayDue: v.optional(v.number()),
   })
     .index('by_world', ['worldId', 'seat'])
     .index('by_user', ['userId', 'worldId'])
     .index('by_session', ['sessionId', 'worldId']),
+
+  /** The latest messages of one world, oldest first: few and short, so one document holds them (chat.ts). */
+  chats: defineTable({
+    messages: v.array(
+      v.object({
+        /** Counts up from 1 in each world. */
+        n: v.number(),
+        seat: v.number(),
+        /** What the player was called then: somebody else may have the seat now. */
+        name: v.string(),
+        text: v.string(),
+        at: v.number(),
+      }),
+    ),
+  }),
+
+  /** The last place on the map that each seat's player pointed at. */
+  pings: defineTable({
+    worldId: v.id('worlds'),
+    seat: v.number(),
+    x: v.number(),
+    y: v.number(),
+    at: v.number(),
+  }).index('by_world', ['worldId', 'seat']),
 
   /**
    * The command log: every client replays it in (tick, seq) order, seq ordering commands within a tick.

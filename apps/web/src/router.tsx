@@ -24,6 +24,7 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
+    defaultErrorComponent: Broken,
     // Sign-in (Discord) is only needed to create worlds and play in them; tokens live in localStorage, in memory during SSR.
     Wrap: ({ children }) => (
       <ConvexAuthProvider
@@ -36,6 +37,21 @@ export function getRouter() {
   });
   setupRouterSsrQueryIntegration({ router, queryClient });
   return router;
+}
+
+/** Shown in place of a page that failed. */
+function Broken({ error }: { error: unknown }) {
+  return (
+    <div className="loading">
+      <div>
+        <p>Something went wrong. The world itself carries on.</p>
+        <button className="button" onClick={() => window.location.reload()}>
+          Reload
+        </button>
+        <p className="muted small">{error instanceof Error ? error.message : String(error)}</p>
+      </div>
+    </div>
+  );
 }
 
 /**

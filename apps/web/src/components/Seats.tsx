@@ -1,45 +1,118 @@
-import { useMutation, useQuery } from 'convex/react';
+import { useMutation } from 'convex/react';
 import { ConvexError } from 'convex/values';
 import { useEffect, useState } from 'react';
-import type { World } from '@groundhog/sim';
-import { ownerColour } from '#/game/palette.ts';
+import { NONE, type World } from '@groundhog/sim';
+import type { NetGame } from '#/game/net-game.ts';
 import { playerName } from '#/game/session.ts';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
-import { UNUSED_SEAT_MS } from '../../convex/limits';
+import { HERE_EVERY_MS, UNUSED_SEAT_MS } from '../../convex/limits';
+import type { MapControls } from './Game.tsx';
 import { GoodIcon } from './Picture.tsx';
 import { SignInWithDiscord } from './SignIn.tsx';
+import { Swatch } from './Swatch.tsx';
+import { useGame } from './use-game.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
+interface Props {
+  worldId: Id<'worlds'>;
+  sessionId: string;
+  game: NetGame;
+}
+
 /**
- * The seats of a shared world. Whoever only watches gets a panel to take one from; a player, a way to leave theirs.
+ * A shared world's name, which opens the list of its players, with a way for a player to leave.
  * `onChange` is called when the seat this page plays is no longer the caller's, wherever that was changed.
  */
-export function Seats({ worldId, sessionId, playing, world, onChange }: { worldId: Id<'worlds'>; sessionId: string; playing: number | null; world: World; onChange: () => void }) {
-  const seats = useQuery(api.seats.of, { worldId, sessionId });
+export function Players({ worldId, sessionId, game, map, onChange }: Props & { map: MapControls; onChange: () => void }) {
+  const { player: playing, world } = game;
+  const [open, setOpen] = useState(false);
+  const now = useNow();
+  const seats = useGame(game, (g) => g.seats);
   const visit = useMutation(api.seats.visit);
   const changed = !!seats && seats.mine !== playing;
   useEffect(() => {
     if (changed) onChange();
   }, [changed, onChange]);
-  // Being here keeps the seat, and keeps the world from being cleared. The server only notes it hourly.
+  // Being here keeps the seat, shows the others who is online, and keeps the world from being cleared.
   useEffect(() => {
     const here = () => {
       if (document.visibilityState === 'visible') visit({ worldId, sessionId }).catch(() => {});
     };
     here();
-    const timer = setInterval(here, HOUR);
+    const timer = setInterval(here, playing === null ? HOUR : HERE_EVERY_MS);
     document.addEventListener('visibilitychange', here);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', here);
     };
-  }, [visit, worldId, sessionId]);
+  }, [visit, worldId, sessionId, playing]);
 
   if (!seats || changed) return null;
-  return playing === null ? <Take worldId={worldId} sessionId={sessionId} seats={seats} world={world} /> : <Leave worldId={worldId} sessionId={sessionId} />;
+  const here = seats.seats.filter((s, i) => s && (s.online || i === playing)).length;
+  const taken = seats.seats.filter((s) => s).length;
+  const burrow = (seat: number) => world.entities.find((e) => e?.kind === 'burrow' && e.owner === seat);
+  return (
+    <div className="players-wrap">
+      <button className="panel who" aria-expanded={open} title="Players" onClick={() => setOpen((v) => !v)}>
+        <strong>{game.name}</strong>
+        <div className="muted">
+          {playing === null ? 'watching' : `${taken} of ${seats.seats.length} seats taken`} · {here} here now
+        </div>
+      </button>
+      {open && (
+        <div className="panel players" role="region" aria-label="Players">
+          <ul>
+            {seats.seats.map((s, seat) => {
+              const home = burrow(seat);
+              return (
+                <li key={seat} className={s ? '' : 'free'}>
+                  <Swatch seat={seat} />
+                  <Gem world={world} seat={seat} />
+                  <span>
+                    {s ? s.name : 'Free'}
+                    {seat === playing && ' (you)'} <span className="muted">{s && (s.online || seat === playing ? <span className="online">here now</span> : ago(now - s.seenAt))}</span>
+                  </span>
+                  {home && (
+                    <button className="link" aria-label={`Show ${s ? s.name : `seat ${seat + 1}`} on the map`} onClick={() => map.lookAt(home.x + (home.w - 1) / 2, home.y + (home.h - 1) / 2)}>
+                      Show
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {playing !== null && <Leave worldId={worldId} sessionId={sessionId} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The gem of a seat, which only its player can dig up. */
+function Gem({ world, seat }: { world: World; seat: number }) {
+  const { gem } = world.players[seat]!;
+  if (gem === NONE) return <span />;
+  return (
+    <span title={world.content.src.goods[gem]!.name}>
+      <GoodIcon good={world.content.goodIds[gem]!} size={26} />
+    </span>
+  );
+}
+
+/** How long ago somebody was here. It is known to the hour. */
+function ago(ms: number) {
+  const hours = Math.floor(ms / HOUR);
+  if (hours < 1) return 'here within the hour';
+  return hours < 48 ? `here ${hours} hour${hours === 1 ? '' : 's'} ago` : `here ${Math.floor(hours / 24)} days ago`;
+}
+
+/** For whoever only watches: a panel to take a seat from. */
+export function Take(props: Props) {
+  const seats = useGame(props.game, (g) => g.seats);
+  return seats && seats.mine === null ? <Offer {...props} seats={seats} /> : null;
 }
 
 /** The time, to the minute. */
@@ -53,7 +126,7 @@ function useNow() {
 }
 
 /** Runs one of the seat mutations, and keeps what it was refused with. */
-function useAttempt() {
+export function useAttempt() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const attempt = async (act: () => Promise<unknown>) => {
@@ -75,7 +148,8 @@ function useAttempt() {
   return { attempt, busy, alert };
 }
 
-function Take({ worldId, sessionId, seats, world }: { worldId: Id<'worlds'>; sessionId: string; seats: NonNullable<ReturnType<typeof useQuery<typeof api.seats.of>>>; world: World }) {
+function Offer({ worldId, sessionId, game, seats }: Props & { seats: NonNullable<NetGame['seats']> }) {
+  const { world } = game;
   const join = useMutation(api.worlds.join);
   const { attempt, busy, alert } = useAttempt();
   const sit = (seat: number) => void attempt(() => join({ worldId, sessionId, name: playerName(), seat }));
@@ -108,8 +182,8 @@ function Take({ worldId, sessionId, seats, world }: { worldId: Id<'worlds'>; ses
             <ul>
               {open.map(({ seat, sitter }) => (
                 <li key={seat}>
-                  <span className="swatch" style={{ background: `#${ownerColour(seat).toString(16).padStart(6, '0')}` }} />
-                  <GoodIcon good={world.content.goodIds[world.players[seat]!.gem]!} size={26} />
+                  <Swatch seat={seat} />
+                  <Gem world={world} seat={seat} />
                   <span>
                     Seat {seat + 1} <span className="muted">{state(world, seat, sitter, now)}</span>
                   </span>
@@ -137,18 +211,18 @@ function state(world: World, seat: number, sitter: { name: string; seenAt: numbe
   return [left, built].filter(Boolean).join(' · ') || 'nothing built yet';
 }
 
-function Leave({ worldId, sessionId }: { worldId: Id<'worlds'>; sessionId: string }) {
+function Leave({ worldId, sessionId }: Omit<Props, 'game'>) {
   const leave = useMutation(api.seats.leave);
   const { attempt, busy, alert } = useAttempt();
   const [asking, setAsking] = useState(false);
   if (!asking)
     return (
-      <button className="panel leave" onClick={() => setAsking(true)}>
+      <button className="link leave" onClick={() => setAsking(true)}>
         Leave seat
       </button>
     );
   return (
-    <div className="panel leave" role="region" aria-label="Leave seat">
+    <div className="leave" role="region" aria-label="Leave seat">
       Leave for good? Your land, buildings and money go to whoever sits here next.{' '}
       <button className="button" disabled={busy} onClick={() => void attempt(() => leave({ worldId, sessionId }))}>
         Leave

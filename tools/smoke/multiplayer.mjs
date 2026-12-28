@@ -1,6 +1,6 @@
 // Two-player smoke test: two browser profiles play in one shared world (fast clock); one builds a ring road
 // and a groundhog hole; both must see it, earn the same, and agree on state hashes at shared checkpoints.
-// The second starts by watching, takes a seat, and leaves it at the end.
+// The second starts by watching, takes a seat, talks and points at the map, and leaves at the end.
 // Usage: node tools/smoke/multiplayer.mjs [baseUrl] [outDir]   (needs `pnpm dev` running; uses Edge)
 import { chromium } from 'playwright-core';
 
@@ -40,6 +40,29 @@ await bob.screenshot({ path: `${out}/mp-bob-watching.png` });
 await bob.getByRole('button', { name: 'Sit in seat 2' }).click();
 await bob.getByRole('radiogroup', { name: 'Tools' }).waitFor();
 const sat = (await seat(alice)) === 0 && (await seat(bob)) === 1;
+
+// Each sees the other's name on their burrow and that they are here, reads what they say, and sees where they point.
+const online = (page, n) => page.getByRole('button', { name: `${n} here now` }).waitFor();
+await Promise.all([online(alice, 2), online(bob, 2)]);
+const named = (await alice.locator('.name-tag:not([hidden]) span', { hasText: 'Alice' }).count()) > 0 && (await alice.evaluate(() => window.__game.people.map((p) => p?.name))).join() === 'Alice,Bob';
+await bob.keyboard.press('Enter');
+await bob.getByLabel('Message').fill('Shall we?');
+await bob.keyboard.press('Enter');
+// Straight on, without waiting for the first to arrive.
+await bob.getByLabel('Message').fill('Now?');
+await bob.keyboard.press('Enter');
+await alice.getByRole('button', { name: 'Chat 2 new' }).click();
+await alice.getByRole('log').getByText('Shall we?').waitFor();
+await alice.getByRole('log').getByText('Now?').waitFor();
+await alice.screenshot({ path: `${out}/mp-alice-chat.png` });
+await alice.getByRole('button', { name: 'Close chat' }).click();
+await bob.getByRole('button', { name: 'Close chat' }).click();
+await bob.keyboard.press('p');
+await bob.mouse.click(600, 550);
+await alice.locator('.ping span', { hasText: 'Bob' }).waitFor();
+await alice.screenshot({ path: `${out}/mp-alice-ping.png` });
+const inspecting = await bob.evaluate(() => !document.querySelector('.canvas-host.pointing'));
+const together = named && inspecting;
 
 // Alice (seat 1, burrow centred on 13,13) builds a ring road and a hole. The camera starts centred on
 // her burrow at scale 1 in a 1200×800 viewport.
@@ -89,6 +112,7 @@ const probe = (page) =>
       paths: Array.from(w.path).filter((x) => x > 0).length,
       homes: w.entities.filter((e) => e && e.kind === 'home').length,
       status: g.status,
+      resyncs: g.resyncs,
     };
   });
 // Well clear of dawn, so that both are asked about the same day.
@@ -106,16 +130,18 @@ await alice.waitForSelector('text=Burrowpedia');
 await midday();
 const a2 = await probe(alice);
 const b2 = await probe(bob);
-const serverOk = a2.boundary === b2.boundary && a2.boundary >= 3 * 164 && a2.hash !== null && a2.hash === b2.hash && !/resync/.test(b2.status);
+const serverOk = a2.boundary === b2.boundary && a2.boundary >= 3 * 164 && a2.hash !== null && a2.hash === b2.hash && b2.resyncs === 0;
 await alice.screenshot({ path: `${out}/mp-alice-reloaded.png` });
 
 // Bob gives up his seat, and goes back to watching.
+await bob.getByTitle('Players', { exact: true }).first().click();
+await bob.screenshot({ path: `${out}/mp-bob-players.png` });
 await bob.getByRole('button', { name: 'Leave seat' }).click();
 await bob.getByRole('button', { name: 'Leave', exact: true }).click();
 await bob.getByText("You're watching").waitFor();
 const left = (await seat(bob)) === null;
 const seatsOk = watching && sat && left;
 
-console.log(JSON.stringify({ worldUrl, seats: { watching, sat, left }, alice: a, bob: b, sameStateAtLastDawn: ok, afterReload: { alice: a2, bob: b2 }, matchesServer: serverOk, errors }, null, 2));
-if (!ok || !serverOk || !seatsOk || errors.length) process.exitCode = 1;
+console.log(JSON.stringify({ worldUrl, seats: { watching, sat, left }, together, alice: a, bob: b, sameStateAtLastDawn: ok, afterReload: { alice: a2, bob: b2 }, matchesServer: serverOk, errors }, null, 2));
+if (!ok || !serverOk || !seatsOk || !together || errors.length) process.exitCode = 1;
 await browser.close();
