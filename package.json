@@ -20,7 +20,8 @@
     "smoke": "node tools/smoke/play.mjs",
     "smoke:guide": "node tools/smoke/guide.mjs",
     "smoke:trains": "node tools/smoke/trains.mjs",
-    "smoke:mp": "node tools/smoke/multiplayer.mjs"
+    "smoke:mp": "node tools/smoke/multiplayer.mjs",
+    "load": "node apps/web/test/load/run.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
