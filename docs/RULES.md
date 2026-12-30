@@ -209,6 +209,9 @@ What it would need here:
   - Players can point at a place on the map. Everybody looking at the world sees it for a few seconds, with an arrow for those looking elsewhere.
   - Players can chat, in messages of up to 200 characters. The world keeps the latest 60. Whoever only watches can't read or write them.
   - Messages and pings are limited together: up to six at once, then one every two seconds.
+- **[D] Coming back, and the end.**
+  - A player who was gone for half an hour or more is told what they earned, what the others built, and which altars have melted or get all they want since. Their browser remembers what they last saw, so another device tells it from when it was last used there.
+  - A finished world shows its results: the day and real time it took, and for each player how many of the altars' goods had their share in them (§1), what they built and what they earned a day.
 - Players hand goods across territory borders using cranes, and later fling pairs.
 
 ## 9. Open questions

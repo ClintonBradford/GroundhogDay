@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useConvex, useConvexAuth } from 'convex/react';
 import { useCallback, useEffect, useState } from 'react';
 import { Game } from '#/components/Game.tsx';
+import { Away } from '#/components/Away.tsx';
 import { Chat } from '#/components/Chat.tsx';
 import { Players, Take } from '#/components/Seats.tsx';
 import { sessionId } from '#/game/session.ts';
@@ -41,7 +42,12 @@ function SharedWorld() {
       }}
       extras={(game, map) => ({
         top: <Players worldId={worldId} sessionId={session} game={game} map={map} onChange={restart} />,
-        side: game.player !== null && <Chat worldId={worldId} sessionId={session} game={game} map={map} />,
+        side: game.player !== null && (
+          <>
+            <Chat worldId={worldId} sessionId={session} game={game} map={map} />
+            <Away worldId={worldId} game={game} player={game.player} />
+          </>
+        ),
         bottom: game.player === null && <Take worldId={worldId} sessionId={session} game={game} />,
       })}
     />

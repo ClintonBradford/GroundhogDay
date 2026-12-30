@@ -125,8 +125,16 @@ const ok = a.boundary === b.boundary && a.hash !== null && a.hash === b.hash && 
 // Building made the server take a snapshot at the next dawn (tick 164), settled about 10 s later. Reload
 // Alice: she now starts from the server's state while Bob carries on with his own. They must still agree.
 await alice.waitForFunction(() => window.__game.world.tick > 3 * 164, null, { timeout: 60_000 });
+// As if she had last looked an hour ago, so that she is told what she missed.
+await alice.evaluate(() => {
+  const key = Object.keys(localStorage).find((k) => k.startsWith('groundhog.seen.'));
+  const seen = JSON.parse(localStorage[key]);
+  addEventListener('pagehide', () => localStorage.setItem(key, JSON.stringify({ ...seen, at: seen.at - 3600_000, money: seen.money - 500 })));
+});
 await alice.reload();
 await alice.waitForSelector('text=Burrowpedia');
+await alice.getByRole('region', { name: 'While you were away' }).getByText('You earned').waitFor();
+await alice.getByRole('button', { name: 'Carry on' }).click();
 await midday();
 const a2 = await probe(alice);
 const b2 = await probe(bob);

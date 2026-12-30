@@ -126,9 +126,9 @@ Each step is its own pull request, or a few, in this order:
    - Opening a link only watches; a button takes a seat. Full and finished worlds can be watched too.
    - Guest play stays on test deployments (`ANONYMOUS_WORLDS`): previews can't use Discord, and the browser tests need it.
 3. **See and talk to each other.** Done, as described in [RULES §8](RULES.md#8-multiplayer-shape): names and colours on burrows, a list of players with their gems and who is online, the owner of any building, pings on the map, and a short chat with limits.
-4. **Teach it and end it.**
-   - A short guided start in practice. Done: the first visit to practice plays on a map of its own (`apps/web/src/game/guide.ts`), where the steps are marked on the ground.
-   - A results screen with the days taken and each player's share, and a "while you were away" summary.
+4. **Teach it and end it.** Done:
+   - A short guided start in practice. The first visit to practice plays on a map of its own (`apps/web/src/game/guide.ts`), where the steps are marked on the ground.
+   - A results screen with the days taken and each player's share, and a "while you were away" summary ([RULES §8](RULES.md#8-multiplayer-shape)).
 5. **Prove it holds up.** A load test with 8 players and 500+ groundhogs, the browser tests in CI, and a trial with real players on dev.
 6. **Polish and release.** Sound with a mute button, touch panning and zooming, a licence, then the tag `v1.0.0`.
 
