@@ -100,13 +100,14 @@ Worlds keep running while nobody is connected. Income is the reconciled day (`do
   - `pnpm smoke`: practice in Edge.
   - `pnpm smoke:guide`: the guided start in Edge, followed step by step.
   - `pnpm load`: eight players in a world with 520 groundhogs on the local backend, and what that asks of it. A command costs about 8 function calls and 6 KB read from the database with eight pages open.
+  - `pnpm smoke:touch`: the map by touch in Edge.
   - `pnpm smoke:trains`: a railway and a crane in Edge.
   - `pnpm smoke:mp`: two browsers share a world, agree on state hashes, and match the server's snapshot after a reload.
 - Next: the [road to v1.0](#road-to-v10).
 - Waiting on decisions: the open questions in `docs/RULES.md` §9.
 - **Dev setup:**
   - Node is pinned per-project through `devEngines`, so nothing is installed globally. Run everything through `pnpm`.
-  - `pnpm dev` starts the local Convex backend and Vite together at http://localhost:3000. `pnpm test`, `pnpm typecheck`, `pnpm smoke`, `pnpm smoke:guide`, `pnpm smoke:trains` and `pnpm smoke:mp` (with `pnpm dev` running) do what they say.
+  - `pnpm dev` starts the local Convex backend and Vite together at http://localhost:3000. `pnpm test`, `pnpm typecheck`, `pnpm smoke`, `pnpm smoke:guide`, `pnpm smoke:touch`, `pnpm smoke:trains` and `pnpm smoke:mp` (with `pnpm dev` running) do what they say.
 
 ## Road to v1.0
 
@@ -134,7 +135,10 @@ Each step is its own pull request, or a few, in this order:
    - A load test with 8 players and 500+ groundhogs. Done: `pnpm load` (`apps/web/test/load/`). With everybody building nonstop, every page stays the same as the others and the server.
    - The browser tests in CI. Done: the `browser` job, against a backend of its own.
    - A trial with real players on dev.
-6. **Polish and release.** Sound with a mute button, touch panning and zooming, a licence, then the tag `v1.0.0`.
+6. **Polish and release.** Then the tag `v1.0.0`.
+   - Touch. Done: one finger pans, taps, and draws with the road and demolish tools; two pan and zoom (`apps/web/src/game/touch.ts`).
+   - Sound with a mute button.
+   - A licence.
 
 **Done when** every layout of step 1 wins in the tests, and a real group has finished a world of four or more without help.
 

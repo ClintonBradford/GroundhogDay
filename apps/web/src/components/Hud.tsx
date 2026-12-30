@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { ANY_GEM } from '@groundhog/content';
-import { altarFilled, altarMelted, builtAt, builtBy, craneSides, dayOf, NONE, phaseOf, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
+import { altarFilled, altarMelted, builtAt, builtBy, craneSides, dayOf, isMovable, NONE, phaseOf, priceOf, projectDay, type Dir, type Entity, type SimEvent, type World } from '@groundhog/sim';
 import type { DemolishHistory } from '#/game/history.ts';
 import type { GameSource } from '#/game/source.ts';
 import { bookSprite } from '#/game/art/icons.ts';
@@ -116,7 +116,10 @@ export function Hud({ game, history, used, onTool, rot, onRotate, selected, onSe
           </div>
         )}
         <div className="help muted">
-          Right-drag to pan · scroll to zoom{player !== null && ' · drag your buildings to move them · R rotates'}{game.canChangeSpeed ? ' · Space pauses' : ''}
+          <span className="for-mouse">
+            Right-drag to pan · scroll to zoom{player !== null && ' · drag your buildings to move them · R rotates'}{game.canChangeSpeed ? ' · Space pauses' : ''}
+          </span>
+          <span className="for-touch">Drag to pan · pinch to zoom{player !== null && ' · tap a building, then drag it to move it'}</span>
         </div>
         {player !== null ? <Toolbar game={game} player={player} history={history} used={used} onTool={onTool} rot={rot} onRotate={onRotate} /> : extras?.bottom}
       </div>
@@ -495,6 +498,11 @@ function Inspector({ game, history, id, onClose, onChoose }: { game: GameSource;
           </div>
           {e.output !== NONE && <p className="muted">{name(e.output)} is waiting; no inputs until it is collected.</p>}
         </>
+      )}
+      {game.player !== null && e.owner === game.player && isMovable(e.kind) && (
+        <button className="button" title="R" onClick={() => game.submit({ type: 'move', player: game.player!, id, x: e.x, y: e.y, rot: ((e.rot + 1) & 3) as Dir })}>
+          Turn
+        </button>
       )}
       {built && (
         <button
