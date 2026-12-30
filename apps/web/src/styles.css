@@ -290,6 +290,24 @@ button.link {
   align-items: center;
 }
 
+/* As wide whatever they say, so that the changing numbers don't move everything beside them. */
+.hud-top .sky {
+  flex: 0 1 16em;
+  min-width: 10.5em;
+  box-sizing: border-box;
+}
+
+.hud-top .money-wrap {
+  flex: 0 1 17em;
+  min-width: 9.5em;
+}
+
+.money-wrap .money {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+
 .sky .arc {
   fill: none;
   stroke: #b3a4b1;

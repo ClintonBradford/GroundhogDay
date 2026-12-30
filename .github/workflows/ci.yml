@@ -87,6 +87,61 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @groundhog/web build:storybook
 
+  # The game in a real browser, against a Convex backend on the runner. Images don't wait for it.
+  browser:
+    if: github.event.action != 'labeled' || github.event.label.name == 'preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start the backend
+        working-directory: apps/web
+        shell: bash
+        env:
+          CONVEX_AGENT_MODE: anonymous
+        run: |
+          # The first push makes the deployment but is refused, since convex.config.ts wants settings that can only be
+          # made once there is one.
+          pnpm exec convex dev --once --typecheck disable || true
+          pnpm exec convex env set AUTH_DISCORD_CLIENT_ID unused
+          pnpm exec convex env set AUTH_DISCORD_CLIENT_SECRET unused
+          pnpm exec convex env set ANONYMOUS_WORLDS allow
+          nohup pnpm exec convex dev --typecheck disable > "$RUNNER_TEMP/convex.log" 2>&1 &
+          timeout 90 bash -c 'until grep -q "functions ready" "$RUNNER_TEMP/convex.log"; do sleep 1; done' || { cat "$RUNNER_TEMP/convex.log"; exit 1; }
+      - name: Start the site
+        working-directory: apps/web
+        shell: bash
+        run: |
+          nohup pnpm exec vite dev --port 3000 --strictPort > "$RUNNER_TEMP/vite.log" 2>&1 &
+          timeout 90 bash -c 'until curl -sf -o /dev/null http://localhost:3000/; do sleep 1; done' || { cat "$RUNNER_TEMP/vite.log"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/screenshots"
+      # One at a time: a runner draws without a graphics card.
+      - run: pnpm smoke 'http://localhost:3000/practice?seed=7' "$RUNNER_TEMP/screenshots"
+      - run: pnpm smoke:guide http://localhost:3000 "$RUNNER_TEMP/screenshots"
+        if: ${{ !cancelled() }}
+      - run: pnpm smoke:trains 'http://localhost:3000/practice?seed=7' "$RUNNER_TEMP/screenshots"
+        if: ${{ !cancelled() }}
+      - run: pnpm smoke:mp http://localhost:3000 "$RUNNER_TEMP/screenshots"
+        if: ${{ !cancelled() }}
+      - name: Show the servers' logs
+        if: failure()
+        shell: bash
+        run: tail -n 100 "$RUNNER_TEMP"/{convex,vite}.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 7
+
   image:
     needs: test
     if: >-
