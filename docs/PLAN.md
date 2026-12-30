@@ -137,7 +137,7 @@ Each step is its own pull request, or a few, in this order:
    - A trial with real players on dev.
 6. **Polish and release.** Then the tag `v1.0.0`.
    - Touch. Done: one finger pans, taps, and draws with the road and demolish tools; two pan and zoom (`apps/web/src/game/touch.ts`).
-   - Sound with a mute button.
+   - Sound with a mute button. Done: made in the browser from a few notes (`apps/web/src/game/sound.ts`).
    - A licence.
 
 **Done when** every layout of step 1 wins in the tests, and a real group has finished a world of four or more without help.

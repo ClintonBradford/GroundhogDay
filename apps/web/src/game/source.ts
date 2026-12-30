@@ -36,6 +36,8 @@ export interface GameSource {
   readonly people: ReadonlyArray<Person | null> | null;
   /** Where players are pointing just now. */
   readonly pings: readonly Ping[];
+  /** What the players said last, in a shared world. */
+  readonly messages?: ReadonlyArray<{ n: number; seat: number }>;
   /** What is wrong with the connection, or null. */
   readonly status: string | null;
   setSpeed(speed: number): void;
